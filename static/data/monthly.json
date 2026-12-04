@@ -1,0 +1,38 @@
+[
+  {
+    "month": "2026-12",
+    "count": 1,
+    "win_rate": 100.0,
+    "total_profit": 4.0
+  },
+  {
+    "month": "2026-11",
+    "count": 3,
+    "win_rate": 66.7,
+    "total_profit": 5.5
+  },
+  {
+    "month": "2026-10",
+    "count": 34,
+    "win_rate": 94.1,
+    "total_profit": 127.93
+  },
+  {
+    "month": "2026-09",
+    "count": 42,
+    "win_rate": 100.0,
+    "total_profit": 167.93
+  },
+  {
+    "month": "2026-08",
+    "count": 150,
+    "win_rate": 100.0,
+    "total_profit": 576.75
+  },
+  {
+    "month": "2026-07",
+    "count": 70,
+    "win_rate": 100.0,
+    "total_profit": 205.99
+  }
+]

@@ -1,0 +1,1232 @@
+[
+  {
+    "symbol": "LIGHTER",
+    "total": 14,
+    "wins": 14,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.98,
+    "total_profit": 55.68,
+    "last_trade": "2026-10-10 21:42:22"
+  },
+  {
+    "symbol": "HYPE",
+    "total": 11,
+    "wins": 11,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.83,
+    "total_profit": 42.14,
+    "last_trade": "2026-10-15 15:23:06"
+  },
+  {
+    "symbol": "CRV",
+    "total": 10,
+    "wins": 10,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.32,
+    "total_profit": 33.2,
+    "last_trade": "2026-09-09 12:29:25"
+  },
+  {
+    "symbol": "NEAR",
+    "total": 7,
+    "wins": 6,
+    "losses": 1,
+    "win_rate": 85.7,
+    "avg_profit": 2.81,
+    "total_profit": 19.64,
+    "last_trade": "2026-12-01 02:48:02"
+  },
+  {
+    "symbol": "PUMP",
+    "total": 6,
+    "wins": 6,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.9,
+    "total_profit": 23.42,
+    "last_trade": "2026-10-15 18:22:55"
+  },
+  {
+    "symbol": "AERO",
+    "total": 6,
+    "wins": 6,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.42,
+    "total_profit": 20.5,
+    "last_trade": "2026-11-22 18:00:12"
+  },
+  {
+    "symbol": "XRP",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.56,
+    "total_profit": 17.8,
+    "last_trade": "2026-08-23 18:02:38"
+  },
+  {
+    "symbol": "WLD",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.88,
+    "total_profit": 19.42,
+    "last_trade": "2026-08-27 23:16:58"
+  },
+  {
+    "symbol": "VVV",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.04,
+    "total_profit": 20.2,
+    "last_trade": "2026-11-25 18:20:12"
+  },
+  {
+    "symbol": "PENDLE",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.97,
+    "total_profit": 19.85,
+    "last_trade": "2026-10-15 20:57:58"
+  },
+  {
+    "symbol": "MON",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.83,
+    "total_profit": 19.13,
+    "last_trade": "2026-10-11 06:22:37"
+  },
+  {
+    "symbol": "LINK",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.87,
+    "total_profit": 19.34,
+    "last_trade": "2026-08-22 20:57:11"
+  },
+  {
+    "symbol": "FARTCOIN",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.87,
+    "total_profit": 19.33,
+    "last_trade": "2026-08-15 04:24:08"
+  },
+  {
+    "symbol": "ADA",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.91,
+    "total_profit": 19.53,
+    "last_trade": "2026-08-23 01:35:04"
+  },
+  {
+    "symbol": "ZEC",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.6,
+    "total_profit": 14.41,
+    "last_trade": "2026-08-31 20:12:03"
+  },
+  {
+    "symbol": "TIA",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.96,
+    "total_profit": 15.84,
+    "last_trade": "2026-10-19 00:47:56"
+  },
+  {
+    "symbol": "STX",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.04,
+    "total_profit": 16.16,
+    "last_trade": "2026-09-09 10:15:15"
+  },
+  {
+    "symbol": "SOL",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.56,
+    "total_profit": 14.25,
+    "last_trade": "2026-10-19 01:27:57"
+  },
+  {
+    "symbol": "SEI",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.98,
+    "total_profit": 15.92,
+    "last_trade": "2026-08-28 04:08:32"
+  },
+  {
+    "symbol": "PLUME",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.92,
+    "total_profit": 15.69,
+    "last_trade": "2026-10-06 08:31:31"
+  },
+  {
+    "symbol": "KMNO",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.74,
+    "total_profit": 14.96,
+    "last_trade": "2026-09-18 11:03:29"
+  },
+  {
+    "symbol": "JTO",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.92,
+    "total_profit": 15.66,
+    "last_trade": "2026-10-04 10:36:34"
+  },
+  {
+    "symbol": "INJ",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.97,
+    "total_profit": 15.89,
+    "last_trade": "2026-10-18 17:12:43"
+  },
+  {
+    "symbol": "DASH",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.89,
+    "total_profit": 15.57,
+    "last_trade": "2026-10-16 15:12:42"
+  },
+  {
+    "symbol": "CAP",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.87,
+    "total_profit": 11.48,
+    "last_trade": "2026-08-24 04:33:27"
+  },
+  {
+    "symbol": "AVNT",
+    "total": 4,
+    "wins": 4,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.28,
+    "total_profit": 13.12,
+    "last_trade": "2026-10-04 22:26:41"
+  },
+  {
+    "symbol": "XLM",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.48,
+    "total_profit": 10.44,
+    "last_trade": "2026-08-28 03:51:53"
+  },
+  {
+    "symbol": "WLFI",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.85,
+    "total_profit": 11.54,
+    "last_trade": "2026-09-01 21:06:19"
+  },
+  {
+    "symbol": "UNI",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.03,
+    "total_profit": 12.1,
+    "last_trade": "2026-10-19 02:17:35"
+  },
+  {
+    "symbol": "SUI",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.87,
+    "total_profit": 11.61,
+    "last_trade": "2026-08-25 03:37:40"
+  },
+  {
+    "symbol": "SPK",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.01,
+    "total_profit": 12.02,
+    "last_trade": "2026-09-01 12:05:02"
+  },
+  {
+    "symbol": "ONDO",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 12.01,
+    "last_trade": "2026-10-10 11:47:32"
+  },
+  {
+    "symbol": "MASK",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.87,
+    "total_profit": 11.6,
+    "last_trade": "2026-08-30 19:01:55"
+  },
+  {
+    "symbol": "MANTLE",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.63,
+    "total_profit": 10.88,
+    "last_trade": "2026-09-02 03:36:25"
+  },
+  {
+    "symbol": "HBAR",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.79,
+    "total_profit": 11.38,
+    "last_trade": "2026-08-26 08:24:00"
+  },
+  {
+    "symbol": "ETH",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.81,
+    "total_profit": 11.43,
+    "last_trade": "2026-08-25 21:42:11"
+  },
+  {
+    "symbol": "DOGE",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.84,
+    "total_profit": 11.52,
+    "last_trade": "2026-08-24 00:21:24"
+  },
+  {
+    "symbol": "CHIP",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.72,
+    "total_profit": 8.15,
+    "last_trade": "2026-07-09 16:28:51"
+  },
+  {
+    "symbol": "CFG",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.5,
+    "total_profit": 7.5,
+    "last_trade": "2026-08-28 01:48:48"
+  },
+  {
+    "symbol": "CAKE",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.52,
+    "total_profit": 10.57,
+    "last_trade": "2026-09-02 14:17:38"
+  },
+  {
+    "symbol": "BILL",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.81,
+    "total_profit": 8.44,
+    "last_trade": "2026-08-24 16:34:44"
+  },
+  {
+    "symbol": "ASTER",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 12.0,
+    "last_trade": "2026-09-21 17:15:11"
+  },
+  {
+    "symbol": "ARB",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.03,
+    "total_profit": 9.08,
+    "last_trade": "2026-08-24 17:06:02"
+  },
+  {
+    "symbol": "APT",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.61,
+    "total_profit": 7.84,
+    "last_trade": "2026-08-24 08:00:57"
+  },
+  {
+    "symbol": "ALLO",
+    "total": 3,
+    "wins": 3,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.27,
+    "total_profit": 6.8,
+    "last_trade": "2026-07-08 20:56:14"
+  },
+  {
+    "symbol": "XCN",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 8.0,
+    "last_trade": "2026-09-22 10:30:03"
+  },
+  {
+    "symbol": "WIF",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.04,
+    "total_profit": 8.08,
+    "last_trade": "2026-09-07 17:46:52"
+  },
+  {
+    "symbol": "W",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.81,
+    "total_profit": 7.62,
+    "last_trade": "2026-08-28 12:32:36"
+  },
+  {
+    "symbol": "TON",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.92,
+    "total_profit": 7.84,
+    "last_trade": "2026-09-03 13:34:34"
+  },
+  {
+    "symbol": "SKR",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.12,
+    "total_profit": 8.24,
+    "last_trade": "2026-09-21 10:18:29"
+  },
+  {
+    "symbol": "RENDER",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.99,
+    "total_profit": 7.98,
+    "last_trade": "2026-08-26 06:02:51"
+  },
+  {
+    "symbol": "PROVE",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.85,
+    "total_profit": 7.69,
+    "last_trade": "2026-09-02 08:20:30"
+  },
+  {
+    "symbol": "POL",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.89,
+    "total_profit": 7.79,
+    "last_trade": "2026-08-27 18:42:22"
+  },
+  {
+    "symbol": "PENGU",
+    "total": 2,
+    "wins": 1,
+    "losses": 1,
+    "win_rate": 50.0,
+    "avg_profit": 1.58,
+    "total_profit": 3.15,
+    "last_trade": "2026-10-05 21:03:01"
+  },
+  {
+    "symbol": "OP",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.05,
+    "total_profit": 8.1,
+    "last_trade": "2026-10-13 10:32:47"
+  },
+  {
+    "symbol": "MEGA",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.92,
+    "total_profit": 7.84,
+    "last_trade": "2026-08-31 08:57:14"
+  },
+  {
+    "symbol": "LTC",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.9,
+    "total_profit": 7.8,
+    "last_trade": "2026-10-19 00:17:43"
+  },
+  {
+    "symbol": "IO",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.03,
+    "total_profit": 8.05,
+    "last_trade": "2026-09-08 13:35:06"
+  },
+  {
+    "symbol": "FIL",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.92,
+    "total_profit": 7.84,
+    "last_trade": "2026-10-11 10:12:27"
+  },
+  {
+    "symbol": "ENA",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.16,
+    "total_profit": 8.32,
+    "last_trade": "2026-09-14 09:37:28"
+  },
+  {
+    "symbol": "CRO",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.91,
+    "total_profit": 7.81,
+    "last_trade": "2026-08-25 03:29:44"
+  },
+  {
+    "symbol": "COW",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.62,
+    "total_profit": 7.24,
+    "last_trade": "2026-09-03 09:58:40"
+  },
+  {
+    "symbol": "BIO",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.63,
+    "total_profit": 5.25,
+    "last_trade": "2026-07-09 09:05:36"
+  },
+  {
+    "symbol": "BASED1",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.6,
+    "total_profit": 5.19,
+    "last_trade": "2026-07-10 09:15:09"
+  },
+  {
+    "symbol": "BARD",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.86,
+    "total_profit": 7.72,
+    "last_trade": "2026-08-25 02:49:25"
+  },
+  {
+    "symbol": "ALGO",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.22,
+    "total_profit": 6.43,
+    "last_trade": "2026-08-25 08:53:41"
+  },
+  {
+    "symbol": "ALEPH",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.21,
+    "total_profit": 6.42,
+    "last_trade": "2026-09-10 15:56:16"
+  },
+  {
+    "symbol": "AI",
+    "total": 2,
+    "wins": 2,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.49,
+    "total_profit": 4.99,
+    "last_trade": "2026-07-08 17:20:32"
+  },
+  {
+    "symbol": "ZRO",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.74,
+    "total_profit": 3.74,
+    "last_trade": "2026-08-11 16:50:18"
+  },
+  {
+    "symbol": "ZK",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.8,
+    "total_profit": 3.8,
+    "last_trade": "2026-08-27 18:44:26"
+  },
+  {
+    "symbol": "ZAMA",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.89,
+    "total_profit": 3.89,
+    "last_trade": "2026-08-27 21:48:10"
+  },
+  {
+    "symbol": "XTZ",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.86,
+    "total_profit": 3.86,
+    "last_trade": "2026-08-26 03:04:50"
+  },
+  {
+    "symbol": "XPL",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.06,
+    "total_profit": 4.06,
+    "last_trade": "2026-08-31 22:04:56"
+  },
+  {
+    "symbol": "VTHO",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "last_trade": "2026-09-25 09:07:48"
+  },
+  {
+    "symbol": "VIRTUAL",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.49,
+    "total_profit": 3.49,
+    "last_trade": "2026-08-29 21:53:11"
+  },
+  {
+    "symbol": "USELESS",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.21,
+    "total_profit": 4.21,
+    "last_trade": "2026-09-15 10:56:40"
+  },
+  {
+    "symbol": "TRAC",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.99,
+    "total_profit": 3.99,
+    "last_trade": "2026-09-29 21:04:37"
+  },
+  {
+    "symbol": "TOSHI",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.09,
+    "total_profit": 4.09,
+    "last_trade": "2026-09-01 13:18:00"
+  },
+  {
+    "symbol": "STRK",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.8,
+    "total_profit": 3.8,
+    "last_trade": "2026-08-24 00:47:21"
+  },
+  {
+    "symbol": "STG",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.49,
+    "total_profit": 3.49,
+    "last_trade": "2026-08-30 03:03:19"
+  },
+  {
+    "symbol": "SENT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.63,
+    "total_profit": 3.63,
+    "last_trade": "2026-08-22 16:45:04"
+  },
+  {
+    "symbol": "S",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.02,
+    "total_profit": 4.02,
+    "last_trade": "2026-08-22 18:40:55"
+  },
+  {
+    "symbol": "RSR",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.88,
+    "total_profit": 3.88,
+    "last_trade": "2026-08-30 20:24:56"
+  },
+  {
+    "symbol": "ROBO",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.12,
+    "total_profit": 4.12,
+    "last_trade": "2026-08-24 08:54:51"
+  },
+  {
+    "symbol": "RNBW",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.47,
+    "total_profit": 4.47,
+    "last_trade": "2026-09-23 06:33:55"
+  },
+  {
+    "symbol": "RLS",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.9,
+    "total_profit": 3.9,
+    "last_trade": "2026-08-21 03:01:40"
+  },
+  {
+    "symbol": "RECALL",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "last_trade": "2026-09-08 18:37:30"
+  },
+  {
+    "symbol": "RAY",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.19,
+    "total_profit": 4.19,
+    "last_trade": "2026-10-06 08:02:33"
+  },
+  {
+    "symbol": "QI",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "last_trade": "2026-10-04 20:16:59"
+  },
+  {
+    "symbol": "PROS",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.98,
+    "total_profit": 3.98,
+    "last_trade": "2026-08-28 04:39:32"
+  },
+  {
+    "symbol": "POPCAT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.88,
+    "total_profit": 3.88,
+    "last_trade": "2026-08-28 03:22:20"
+  },
+  {
+    "symbol": "NCT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.66,
+    "total_profit": 4.66,
+    "last_trade": "2026-09-25 07:59:57"
+  },
+  {
+    "symbol": "MET",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.17,
+    "total_profit": 4.17,
+    "last_trade": "2026-08-29 06:05:45"
+  },
+  {
+    "symbol": "ICP",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.8,
+    "total_profit": 3.8,
+    "last_trade": "2026-07-30 06:24:49"
+  },
+  {
+    "symbol": "ICNT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.82,
+    "total_profit": 3.82,
+    "last_trade": "2026-08-27 04:59:17"
+  },
+  {
+    "symbol": "HONEY",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.09,
+    "total_profit": 4.09,
+    "last_trade": "2026-08-29 22:02:44"
+  },
+  {
+    "symbol": "GRT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.9,
+    "total_profit": 3.9,
+    "last_trade": "2026-08-30 04:41:42"
+  },
+  {
+    "symbol": "GRASS",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.8,
+    "total_profit": 3.8,
+    "last_trade": "2026-08-28 06:50:07"
+  },
+  {
+    "symbol": "FORTH",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.12,
+    "total_profit": 4.12,
+    "last_trade": "2026-10-04 20:26:09"
+  },
+  {
+    "symbol": "FLR",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.58,
+    "total_profit": 3.58,
+    "last_trade": "2026-08-24 03:40:04"
+  },
+  {
+    "symbol": "FLOKI",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.5,
+    "total_profit": 3.5,
+    "last_trade": "2026-09-01 19:22:25"
+  },
+  {
+    "symbol": "FET",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.97,
+    "total_profit": 3.97,
+    "last_trade": "2026-08-26 06:33:22"
+  },
+  {
+    "symbol": "ETC",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.99,
+    "total_profit": 3.99,
+    "last_trade": "2026-08-23 18:30:46"
+  },
+  {
+    "symbol": "DOT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.6,
+    "total_profit": 3.6,
+    "last_trade": "2026-08-23 19:45:43"
+  },
+  {
+    "symbol": "DEEP",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 1.75,
+    "total_profit": 1.75,
+    "last_trade": "2026-07-03 20:46:18"
+  },
+  {
+    "symbol": "CBETH",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "last_trade": "2026-10-19 03:54:35"
+  },
+  {
+    "symbol": "BNKR",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.54,
+    "total_profit": 2.54,
+    "last_trade": "2026-07-11 19:01:18"
+  },
+  {
+    "symbol": "BLZ",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.97,
+    "total_profit": 3.97,
+    "last_trade": "2026-09-07 10:12:10"
+  },
+  {
+    "symbol": "BASECAT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.96,
+    "total_profit": 3.96,
+    "last_trade": "2026-09-02 02:38:11"
+  },
+  {
+    "symbol": "AZTEC",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 1.46,
+    "total_profit": 1.46,
+    "last_trade": "2026-07-03 17:31:02"
+  },
+  {
+    "symbol": "AVAX",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.49,
+    "total_profit": 3.49,
+    "last_trade": "2026-08-26 13:01:58"
+  },
+  {
+    "symbol": "AURORA",
+    "total": 1,
+    "wins": 0,
+    "losses": 1,
+    "win_rate": 0.0,
+    "avg_profit": -1.5,
+    "total_profit": -1.5,
+    "last_trade": "2026-10-05 20:52:27"
+  },
+  {
+    "symbol": "ATOM",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.02,
+    "total_profit": 4.02,
+    "last_trade": "2026-10-06 07:31:55"
+  },
+  {
+    "symbol": "ARX",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.48,
+    "total_profit": 2.48,
+    "last_trade": "2026-07-03 21:45:14"
+  },
+  {
+    "symbol": "APR",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.47,
+    "total_profit": 2.47,
+    "last_trade": "2026-07-04 13:46:25"
+  },
+  {
+    "symbol": "API3",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.02,
+    "total_profit": 4.02,
+    "last_trade": "2026-09-02 13:52:47"
+  },
+  {
+    "symbol": "ALIGN",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.71,
+    "total_profit": 3.71,
+    "last_trade": "2026-08-31 00:16:27"
+  },
+  {
+    "symbol": "AKT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.02,
+    "total_profit": 4.02,
+    "last_trade": "2026-08-27 22:00:14"
+  },
+  {
+    "symbol": "AGLD",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.44,
+    "total_profit": 2.44,
+    "last_trade": "2026-07-04 09:27:19"
+  },
+  {
+    "symbol": "ACS",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.46,
+    "total_profit": 2.46,
+    "last_trade": "2026-07-04 13:28:44"
+  },
+  {
+    "symbol": "ACH",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.49,
+    "total_profit": 2.49,
+    "last_trade": "2026-07-10 06:26:50"
+  },
+  {
+    "symbol": "ABT",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.36,
+    "total_profit": 4.36,
+    "last_trade": "2026-10-06 09:22:24"
+  },
+  {
+    "symbol": "AAVE",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "last_trade": "2026-10-15 18:53:03"
+  }
+]

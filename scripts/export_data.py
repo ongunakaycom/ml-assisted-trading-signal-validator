@@ -1,0 +1,130 @@
+import sqlite3
+import os
+import json
+
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'trade_history.db')
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'static', 'data')
+
+os.makedirs(OUT_DIR, exist_ok=True)
+
+conn = sqlite3.connect(DB_PATH)
+conn.row_factory = sqlite3.Row
+
+
+def export(table, file_name, order_by=None, where=None, params=()):
+    cur = conn.cursor()
+    sql = f'SELECT * FROM {table}'
+    if where:
+        sql += f' WHERE {where}'
+    if order_by:
+        sql += f' ORDER BY {order_by}'
+    cur.execute(sql, params)
+    rows = [dict(r) for r in cur.fetchall()]
+    with open(os.path.join(OUT_DIR, file_name), 'w', encoding='utf-8') as f:
+        json.dump(rows, f, ensure_ascii=False, indent=2)
+    print(f'Exported {table} -> {file_name} ({len(rows)} rows)')
+
+
+# Trades (all, including ignored outcomes) — used for trades page
+export('trades', 'trades.json', order_by='date DESC')
+
+# Realized only (win/loss) — used for dashboard, performance, symbols
+export('trades', 'trades_realized.json', order_by='date DESC',
+       where="outcome IN ('win', 'loss')")
+
+# Open trades
+export('open_trades', 'open_trades.json', order_by='date DESC')
+
+# Active signals
+export('active_signals', 'active_signals.json', order_by='added_at DESC')
+
+# Blacklist
+export('blacklist', 'blacklist.json', order_by='symbol')
+
+# Shadow trades
+export('shadow_trades', 'shadow_trades.json', order_by='created_at DESC')
+
+# Whitelist
+export('whitelist', 'whitelist.json', order_by='symbol')
+
+# Aggregates computed in Python
+cur = conn.cursor()
+
+# Overall stats (realized)
+cur.execute('''
+    SELECT COUNT(*) as total,
+           SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) as wins,
+           SUM(CASE WHEN outcome = 'loss' THEN 1 ELSE 0 END) as losses,
+           ROUND(AVG(profit_pct), 2) as avg_profit,
+           ROUND(SUM(profit_pct), 2) as total_profit
+    FROM trades WHERE outcome IN ('win', 'loss')
+''')
+row = cur.fetchone()
+overall = dict(row)
+total = overall['total'] or 0
+wins = overall['wins'] or 0
+overall['win_rate'] = round(wins / total * 100, 1) if total else 0
+with open(os.path.join(OUT_DIR, 'overall.json'), 'w', encoding='utf-8') as f:
+    json.dump(overall, f, ensure_ascii=False, indent=2)
+print('Exported overall.json')
+
+# Method stats (realized)
+cur.execute('''
+    SELECT method,
+           COUNT(*) as count,
+           ROUND(SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) as win_rate,
+           ROUND(AVG(profit_pct), 2) as avg_profit,
+           ROUND(SUM(profit_pct), 2) as total_profit,
+           ROUND(AVG(duration_hours), 2) as avg_duration_hours
+    FROM trades WHERE outcome IN ('win', 'loss')
+    GROUP BY method ORDER BY count DESC
+''')
+methods = [dict(r) for r in cur.fetchall()]
+with open(os.path.join(OUT_DIR, 'methods.json'), 'w', encoding='utf-8') as f:
+    json.dump(methods, f, ensure_ascii=False, indent=2)
+print(f'Exported methods.json ({len(methods)} methods)')
+
+# Monthly stats (realized)
+cur.execute('''
+    SELECT substr(date, 1, 7) as month,
+           COUNT(*) as count,
+           ROUND(SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) as win_rate,
+           ROUND(SUM(profit_pct), 2) as total_profit
+    FROM trades WHERE outcome IN ('win', 'loss')
+    GROUP BY month ORDER BY month DESC
+''')
+monthly = [dict(r) for r in cur.fetchall()]
+with open(os.path.join(OUT_DIR, 'monthly.json'), 'w', encoding='utf-8') as f:
+    json.dump(monthly, f, ensure_ascii=False, indent=2)
+print(f'Exported monthly.json ({len(monthly)} months)')
+
+# Symbol stats (realized)
+cur.execute('''
+    SELECT base_symbol as symbol, COUNT(*) as total,
+           SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) as wins,
+           SUM(CASE WHEN outcome = 'loss' THEN 1 ELSE 0 END) as losses,
+           ROUND(SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) as win_rate,
+           ROUND(AVG(profit_pct), 2) as avg_profit,
+           ROUND(SUM(profit_pct), 2) as total_profit,
+           MAX(date) as last_trade
+    FROM trades WHERE outcome IN ('win', 'loss')
+    GROUP BY base_symbol ORDER BY total DESC
+''')
+symbols = [dict(r) for r in cur.fetchall()]
+for r in symbols:
+    r['losses'] = r['losses'] or 0
+with open(os.path.join(OUT_DIR, 'symbols.json'), 'w', encoding='utf-8') as f:
+    json.dump(symbols, f, ensure_ascii=False, indent=2)
+print(f'Exported symbols.json ({len(symbols)} symbols)')
+
+# Counts for dashboard KPI cards
+counts = {}
+for t in ['open_trades', 'active_signals', 'blacklist', 'shadow_trades']:
+    cur.execute(f'SELECT COUNT(*) as n FROM {t}')
+    counts[t] = cur.fetchone()['n']
+with open(os.path.join(OUT_DIR, 'counts.json'), 'w', encoding='utf-8') as f:
+    json.dump(counts, f, ensure_ascii=False, indent=2)
+print(f'Exported counts.json: {counts}')
+
+conn.close()
+print('Done.')

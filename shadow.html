@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shadow Trades – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Shadow Trades</h1>
+  <p class="subtitle">Shadow-mode trades evaluated by the pipeline but not executed live.</p>
+  <div class="card">
+    <div class="card-body">
+      <div class="table-wrap" id="shadow-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('shadow.html');
+  const rows = await fetchJson('shadow_trades.json');
+
+  document.getElementById('shadow-table').innerHTML = buildTable({
+    columns: [
+      { label: 'ID' }, { label: 'Date' }, { label: 'Symbol' }, { label: 'Gate' },
+      { label: 'Entry' }, { label: 'TP' }, { label: 'SL' }, { label: 'Profit' },
+      { label: 'Duration' }, { label: 'Status' }, { label: 'Pipeline' },
+    ],
+    rows,
+    rowRenderer: (r) => `
+      <td>${esc(r.id)}</td>
+      <td>${esc(r.date)}</td>
+      <td>${esc(r.symbol)}</td>
+      <td>${esc(r.gate || '–')}</td>
+      <td class="num">${fmtMoney(r.entry_price)}</td>
+      <td class="num">${fmtMoney(r.tp1_price)}</td>
+      <td class="num">${fmtMoney(r.sl_price)}</td>
+      <td class="num ${r.profit_pct >= 0 ? 'text-green' : 'text-red'}">${fmtMoney(r.profit_pct)}%</td>
+      <td>${esc(r.duration)}</td>
+      <td>${badgeForStatus(r.status)}</td>
+      <td>${esc(r.pipeline_status || '–')}</td>
+    `,
+  });
+})();
+</script>
+</body>
+</html>

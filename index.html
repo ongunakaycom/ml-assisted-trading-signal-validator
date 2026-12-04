@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Dashboard</h1>
+  <p class="subtitle">Overview of all realized trading results from the signal validator.</p>
+  <div id="kpis" class="kpi-grid"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2>Recent Trades</h2>
+      <a href="trades.html" class="view-all">View all trades &rarr;</a>
+    </div>
+    <div class="card-body">
+      <div class="table-wrap" id="recent-trades"></div>
+    </div>
+  </div>
+
+  <div class="card" style="grid-column: 1 / -1;">
+    <div class="card-header"><h2>Method Performance</h2></div>
+    <div class="card-body">
+      <div class="table-wrap" id="methods"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('index.html');
+
+  const [overall, methods, recent] = await Promise.all([
+    fetchJson('overall.json'),
+    fetchJson('methods.json'),
+    fetchJson('trades_realized.json'),
+  ]);
+
+  const total = overall.total || 0;
+  const wins = overall.wins || 0;
+  const losses = overall.losses || 0;
+  const winRate = total ? ((wins / total) * 100).toFixed(1) : 0;
+
+  document.getElementById('kpis').innerHTML = renderKpis([
+    { label: 'Total Trades', value: total.toLocaleString(), color: 'text-indigo' },
+    { label: 'Win Rate', value: winRate + '%', color: wins >= losses ? 'text-green' : 'text-red', sub: `${wins} wins &bull; ${losses} losses` },
+    { label: 'Avg Profit', value: fmtMoney(overall.avg_profit) + '%', color: 'text-indigo' },
+    { label: 'Total Profit', value: fmtMoney(overall.total_profit) + '%', color: overall.total_profit >= 0 ? 'text-green' : 'text-red' },
+    { label: 'Open Trades', value: '–', color: 'text-amber', sub: 'see Open Trades' },
+    { label: 'Active Signals', value: '–', color: 'text-amber', sub: 'see Signals' },
+  ]);
+
+  const recent5 = recent.slice(0, 5);
+  document.getElementById('recent-trades').innerHTML = buildTable({
+    columns: [
+      { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
+      { label: 'Profit' }, { label: 'Outcome' },
+    ],
+    rows: recent5,
+    rowRenderer: (r) => `
+      <td>${esc(r.date)}</td>
+      <td>${esc(r.symbol)}</td>
+      <td>${esc(r.method)}</td>
+      <td class="num ${r.profit_pct >= 0 ? 'text-green' : 'text-red'}">${fmtMoney(r.profit_pct)}%</td>
+      <td>${badgeForOutcome(r.outcome)}</td>
+    `,
+  });
+
+  document.getElementById('methods').innerHTML = buildTable({
+    columns: [
+      { label: 'Method' }, { label: 'Trades' }, { label: 'Win Rate' },
+      { label: 'Avg Profit' }, { label: 'Total Profit' },
+    ],
+    rows: methods,
+    rowRenderer: (r) => `
+      <td>${esc(r.method || '–')}</td>
+      <td>${r.count}</td>
+      <td class="num">${fmtPct(r.win_rate)}</td>
+      <td class="num">${fmtMoney(r.avg_profit)}%</td>
+      <td class="num">${fmtMoney(r.total_profit)}%</td>
+    `,
+  });
+})();
+</script>
+</body>
+</html>

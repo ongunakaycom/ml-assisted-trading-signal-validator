@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Signals – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Active Signals</h1>
+  <p class="subtitle">Signals currently active in the scanner.</p>
+  <div class="card">
+    <div class="card-body">
+      <div class="table-wrap" id="signals-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('signals.html');
+  const rows = await fetchJson('active_signals.json');
+
+  document.getElementById('signals-table').innerHTML = buildTable({
+    columns: [
+      { label: 'Symbol' }, { label: 'Entry Price' }, { label: 'TP Price' },
+      { label: 'TP %' }, { label: 'Confidence' }, { label: 'Reason' }, { label: 'Added At' },
+    ],
+    rows,
+    rowRenderer: (r) => `
+      <td>${esc(r.symbol)}</td>
+      <td class="num">${fmtMoney(r.entry_price)}</td>
+      <td class="num">${fmtMoney(r.tp_price)}</td>
+      <td class="num">${fmtPct(r.tp_pct)}</td>
+      <td class="num">${fmtPct(r.confidence)}</td>
+      <td>${esc(r.reason)}</td>
+      <td>${esc(r.added_at)}</td>
+    `,
+    emptyMsg: 'No active signals.',
+  });
+})();
+</script>
+</body>
+</html>

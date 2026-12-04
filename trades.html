@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trades – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Trades</h1>
+  <p class="subtitle">All realized trades. Filter by symbol, method, or outcome.</p>
+
+  <div class="filters">
+    <form id="trade-filters">
+      <div>
+        <label>Symbol</label>
+        <input type="text" id="f-symbol" placeholder="e.g. NEARUSDC">
+      </div>
+      <div>
+        <label>Method</label>
+        <select id="f-method"><option value="">All methods</option></select>
+      </div>
+      <div>
+        <label>Outcome</label>
+        <select id="f-outcome"><option value="">All outcomes</option><option value="win">Win</option><option value="loss">Loss</option></select>
+      </div>
+      <div style="display:flex;align-items:end;">
+        <button type="submit" class="btn">Filter</button>
+        <button type="button" id="btn-reset" class="btn" style="background:var(--gray-200);color:var(--gray-700);margin-left:0.5rem;">Reset</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="count" style="margin-bottom:0.5rem;font-size:0.875rem;color:var(--gray-500);"></div>
+  <div class="card">
+    <div class="card-body">
+      <div class="table-wrap" id="trades-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+let allTrades = [];
+let methods = [];
+
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('trades.html');
+  [allTrades, methods] = await Promise.all([
+    fetchJson('trades_realized.json'),
+    fetchJson('methods.json'),
+  ]);
+
+  const methodSelect = document.getElementById('f-method');
+  methods.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m.method || '';
+    o.textContent = esc(m.method || '–');
+    methodSelect.appendChild(o);
+  });
+
+  const form = document.getElementById('trade-filters');
+  const resetBtn = document.getElementById('btn-reset');
+  const countEl = document.getElementById('count');
+  const tableEl = document.getElementById('trades-table');
+
+  function render(rows) {
+    countEl.textContent = `${rows.length} trade${rows.length !== 1 ? 's' : ''} showing`;
+    tableEl.innerHTML = buildTable({
+      columns: [
+        { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
+        { label: 'Direction' }, { label: 'Entry' }, { label: 'TP' },
+        { label: 'Profit' }, { label: 'Duration' }, { label: 'Outcome' },
+        { label: 'Conf.' }, { label: 'Status' },
+      ],
+      rows,
+      rowRenderer: (r) => `
+        <td>${esc(r.date)}</td>
+        <td>${esc(r.symbol)}</td>
+        <td>${esc(r.method || '–')}</td>
+        <td>${esc(r.direction)}</td>
+        <td class="num">${fmtMoney(r.entry_price)}</td>
+        <td class="num">${fmtMoney(r.tp1_price)}</td>
+        <td class="num ${r.profit_pct >= 0 ? 'text-green' : 'text-red'}">${fmtMoney(r.profit_pct)}%</td>
+        <td>${esc(r.duration)}</td>
+        <td>${badgeForOutcome(r.outcome)}</td>
+        <td class="num">${r.confidence}</td>
+        <td>${badgeForStatus(r.status)}</td>
+      `,
+    });
+  }
+
+  function apply() {
+    const sym = document.getElementById('f-symbol').value.toLowerCase().trim();
+    const met = document.getElementById('f-method').value;
+    const out = document.getElementById('f-outcome').value;
+    const filtered = allTrades.filter(r => {
+      if (sym && !esc(r.symbol).toLowerCase().includes(sym)) return false;
+      if (met && (r.method || '') !== met) return false;
+      if (out && String(r.outcome).toLowerCase() !== out) return false;
+      return true;
+    });
+    render(filtered);
+  }
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+  resetBtn.addEventListener('click', () => {
+    document.getElementById('f-symbol').value = '';
+    methodSelect.value = '';
+    document.getElementById('f-outcome').value = '';
+    apply();
+  });
+
+  render(allTrades);
+})();
+</script>
+</body>
+</html>

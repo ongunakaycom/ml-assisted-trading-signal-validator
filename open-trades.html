@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open Trades – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Open Trades</h1>
+  <p class="subtitle">Trades currently open (not yet closed).</p>
+  <div class="card">
+    <div class="card-body">
+      <div class="table-wrap" id="open-trades-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('open-trades.html');
+  const rows = await fetchJson('open_trades.json');
+
+  document.getElementById('open-trades-table').innerHTML = buildTable({
+    columns: [
+      { label: 'Date' }, { label: 'Symbol' }, { label: 'Exchange' },
+      { label: 'Method' }, { label: 'Entry' }, { label: 'TP' },
+      { label: 'Stop Loss' }, { label: 'Confidence' }, { label: 'Status' },
+    ],
+    rows,
+    rowRenderer: (r) => `
+      <td>${esc(r.date)}</td>
+      <td>${esc(r.symbol)}</td>
+      <td>${esc(r.exchange)}</td>
+      <td>${esc(r.method || '–')}</td>
+      <td class="num">${fmtMoney(r.entry_price)}</td>
+      <td class="num">${fmtMoney(r.tp1_price)}</td>
+      <td class="num">${fmtMoney(r.stop_loss_price)}</td>
+      <td class="num">${r.confidence}</td>
+      <td>${badgeForStatus(r.status)}</td>
+    `,
+    emptyMsg: 'No open trades.',
+  });
+})();
+</script>
+</body>
+</html>

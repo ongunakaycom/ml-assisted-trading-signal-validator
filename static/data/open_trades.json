@@ -1,0 +1,17 @@
+[
+  {
+    "symbol": "LIGHTERUSDC",
+    "clean_symbol": "LIGHTERUSDC",
+    "date": "2026-12-01 00:51:49",
+    "entry_price": 2.901,
+    "tp1_price": 3.01704,
+    "stop_loss_price": null,
+    "status": "OPEN",
+    "created_at": "2026-12-01 00:51:49",
+    "exchange": "Coinbase Advanced Spot",
+    "method": "GATE_1_WIND_HUNTER",
+    "ai_reasoning": "AI analysis ends with ACCEPTED TRADE.",
+    "confidence": 85,
+    "imbalance_pct": 72.05
+  }
+]

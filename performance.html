@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Performance – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Performance</h1>
+  <p class="subtitle">Win rate and profit broken down by method and by month.</p>
+
+  <div class="card">
+    <div class="card-header"><h2>By Method</h2></div>
+    <div class="card-body">
+      <div class="table-wrap" id="methods-table"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>By Month</h2></div>
+    <div class="card-body">
+      <div class="table-wrap" id="monthly-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('performance.html');
+  const [methods, monthly] = await Promise.all([
+    fetchJson('methods.json'),
+    fetchJson('monthly.json'),
+  ]);
+
+  document.getElementById('methods-table').innerHTML = buildTable({
+    columns: [
+      { label: 'Method' }, { label: 'Trades' }, { label: 'Win Rate' },
+      { label: 'Avg Profit' }, { label: 'Total Profit' }, { label: 'Avg Duration (h)' },
+    ],
+    rows: methods,
+    rowRenderer: (r) => `
+      <td>${esc(r.method || '–')}</td>
+      <td>${r.count}</td>
+      <td class="num">${fmtPct(r.win_rate)}</td>
+      <td class="num">${fmtMoney(r.avg_profit)}%</td>
+      <td class="num">${fmtMoney(r.total_profit)}%</td>
+      <td class="num">${fmtMoney(r.avg_duration_hours)}</td>
+    `,
+  });
+
+  document.getElementById('monthly-table').innerHTML = buildTable({
+    columns: [
+      { label: 'Month' }, { label: 'Trades' }, { label: 'Win Rate' }, { label: 'Total Profit' },
+    ],
+    rows: monthly,
+    rowRenderer: (r) => `
+      <td>${esc(r.month)}</td>
+      <td>${r.count}</td>
+      <td class="num">${fmtPct(r.win_rate)}</td>
+      <td class="num">${fmtMoney(r.total_profit)}%</td>
+    `,
+  });
+})();
+</script>
+</body>
+</html>

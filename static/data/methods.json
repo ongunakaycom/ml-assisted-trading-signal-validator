@@ -1,0 +1,50 @@
+[
+  {
+    "method": "Whale",
+    "count": 247,
+    "win_rate": 99.6,
+    "avg_profit": 3.69,
+    "total_profit": 910.44,
+    "avg_duration_hours": 102.0
+  },
+  {
+    "method": "Breakout",
+    "count": 31,
+    "win_rate": 100.0,
+    "avg_profit": 3.68,
+    "total_profit": 114.22,
+    "avg_duration_hours": 167.45
+  },
+  {
+    "method": "Unknown",
+    "count": 10,
+    "win_rate": 90.0,
+    "avg_profit": 3.3,
+    "total_profit": 32.97,
+    "avg_duration_hours": 19.29
+  },
+  {
+    "method": "Standard",
+    "count": 8,
+    "win_rate": 100.0,
+    "avg_profit": 2.62,
+    "total_profit": 20.97,
+    "avg_duration_hours": 103.75
+  },
+  {
+    "method": null,
+    "count": 3,
+    "win_rate": 66.7,
+    "avg_profit": 1.83,
+    "total_profit": 5.5,
+    "avg_duration_hours": null
+  },
+  {
+    "method": "GATE_1_WIND_HUNTER",
+    "count": 1,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "avg_duration_hours": null
+  }
+]

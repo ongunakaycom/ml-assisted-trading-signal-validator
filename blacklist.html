@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blacklist – ML Signal Validator</title>
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+<div class="container page">
+  <h1>Blacklist</h1>
+  <p class="subtitle">Symbols blocked from trading by the signal validator.</p>
+  <div class="card">
+    <div class="card-body">
+      <div class="table-wrap" id="blacklist-table"></div>
+    </div>
+  </div>
+</div>
+
+<script src="static/js/app.js"></script>
+<script>
+(async () => {
+  document.getElementById('navbar').innerHTML = renderNavbar('blacklist.html');
+  const rows = await fetchJson('blacklist.json');
+
+  document.getElementById('blacklist-table').innerHTML = buildTable({
+    columns: [
+      { label: 'Symbol' }, { label: 'Reason' }, { label: 'Source' }, { label: 'Added At' },
+    ],
+    rows,
+    rowRenderer: (r) => `
+      <td>${esc(r.symbol)}</td>
+      <td>${esc(r.reason)}</td>
+      <td>${esc(r.source)}</td>
+      <td>${esc(r.added_at)}</td>
+    `,
+  });
+})();
+</script>
+</body>
+</html>

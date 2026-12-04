@@ -1,0 +1,740 @@
+[
+  {
+    "symbol": "1000CAT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "1000CHEEMS",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "1000SATS",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "1MBABYDOGE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "2Z",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "A",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "ACH",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "ACT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "ACX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "AIGENSYN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "AIXBT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "ANIME",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "AT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "AUD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "BABYDOGE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BANANAS31",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BANK",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BARD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BIDR",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "BMT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BONK",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BREV",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BRL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "BROCCOLI714",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "BUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "CAD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "CAP",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "CFX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "CHF",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "CHIP",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "COOKIE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "CT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "CUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "DAI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "DOLO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "EUL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "EUR",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "EURC",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "EURI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "EURL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "EUROC",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "EURT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "FDUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "FLOKI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "FLUX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "FOGO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "FORM",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "FRAX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "GBP",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "GENIUS",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "GIGGLE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "GUN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "GUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "HEI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "HEM",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "HKD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "HUMA",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "HUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "IDRT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "IO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "JPY",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "KERNEL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "KMNO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "LPT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "LUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "MAJOR",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "MEGA",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "MITO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "MORPHO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "MUBARAK",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "MXN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "NEIRO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "NGN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "NIL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "NZD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "OPEN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "OPN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PARTI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PAX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "PAXG",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "PEARL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "PEPE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PIXEL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PLUME",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PONKE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PONS",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:34"
+  },
+  {
+    "symbol": "PROVE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "PYUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "RED",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "RNBW",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "ROBO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SAPIEN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SENT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SGD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "SHELL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SHIB",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SIGN",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SOLV",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SOMI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SPK",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SSV",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "SUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "SXT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "TOWNS",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "TRB",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "TST",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "TURBO",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "TUSD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "TUT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "U",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "USD1",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "USDD",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "USDE",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "USDP",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "USDX",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "WAL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "WCT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "WIF",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "XAI",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  },
+  {
+    "symbol": "XAUT",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "XPL",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "ZAR",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:32"
+  },
+  {
+    "symbol": "ZKP",
+    "reason": "from_symbols_list",
+    "source": "json_import",
+    "added_at": "2026-11-23 08:48:33"
+  }
+]
