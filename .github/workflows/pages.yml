@@ -5,9 +5,8 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
@@ -17,14 +16,18 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://ongunakaycom.github.io/ml-assisted-trading-signal-validator/
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Add .nojekyll
-        run: touch .nojekyll
-      - uses: actions/upload-pages-artifact@v4
+      - name: Stage static site files
+        run: |
+          mkdir -p _site
+          cp -r .nojekyll index.html trades.html open-trades.html signals.html \
+            symbols.html blacklist.html shadow.html performance.html static README.md _site/
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: '.'
-      - uses: actions/deploy-pages@v4
-        id: deployment
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: _site
+          keep_files: false
