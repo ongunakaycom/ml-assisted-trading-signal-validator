@@ -1,9 +1,22 @@
 const BASE = 'static/data';
+const LIVE_API_BASE_URL = localStorage.getItem('LIVE_API_BASE_URL') || document.querySelector('meta[name="live-api-base"]')?.content || 'https://coinbase-bot.fly.dev';
 
-async function fetchJson(path) {
-  const res = await fetch(`${BASE}/${path}?t=${Date.now()}`);
-  if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
-  return res.json();
+async function fetchLive(path) {
+  const url = new URLSearchParams(window.location.search).get('api') || LIVE_API_BASE_URL;
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), 2500);
+
+  try {
+    const res = await fetch(`${url}/api/${path}`, { signal: controller.signal });
+    clearTimeout(id);
+    if (!res.ok) throw new Error(`Live API ${res.status}`);
+    return await res.json();
+  } catch (e) {
+    clearTimeout(id);
+    console.warn(`Fallback to static data for ${path}: ${e.message}`);
+    const res = await fetch(`${BASE}/${path.split('?')[0].replace(/\//g, '_')}.json?t=${Date.now()}`);
+    return await res.json();
+  }
 }
 
 function fmtMoney(n, dec = 2) {
@@ -57,18 +70,7 @@ function renderNavbar(activePage) {
     const active = activePage === p.href ? 'active' : '';
     return `<a href="${p.href}" class="${active}">${esc(p.label)}</a>`;
   }).join('');
-  return `
-<nav class="navbar">
-  <div class="container">
-    <div class="navbar-inner">
-      <div class="brand">
-        <div class="brand-box">MSV</div>
-        <div class="brand-name">ML Signal Validator</div>
-      </div>
-      <div class="nav-links">${links}</div>
-    </div>
-  </div>
-</nav>`;
+  return `<nav class="navbar"><div class="container"><div class="navbar-inner"><div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div><div class="nav-links">${links}</div></div></div></nav>`;
 }
 
 function renderKpis(kpis) {
@@ -88,4 +90,17 @@ function buildTable({ columns, rows, rowRenderer, emptyMsg = 'No records found.'
   const thead = columns.map(c => `<th>${esc(c.label)}</th>`).join('');
   const tbody = rows.map(r => `<tr>${rowRenderer(r)}</tr>`).join('');
   return `<table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
+}
+
+let logsPaused = false;
+function toggleLogs() { logsPaused = !logsPaused; }
+
+function connectSSE(onEvent) {
+  const url = new URLSearchParams(window.location.search).get('api') || LIVE_API_BASE_URL;
+  const es = new EventSource(`${url}/api/stream`);
+  es.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    onEvent(e.type, data);
+  };
+  return es;
 }

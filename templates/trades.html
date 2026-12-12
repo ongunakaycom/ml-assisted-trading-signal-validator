@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Trades</h1>
+    <p class="text-gray-600 mt-1">Realized and live trades with client-side filters.</p>
+</div>
+
+<!-- Filters -->
+<div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Symbol</label>
+            <input id="filter-symbol" value="{{ symbol_filter }}" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="BTC..." oninput="applyFilters()">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Method / Gate</label>
+            <select id="filter-method" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onchange="applyFilters()">
+                <option value="">All Methods</option>
+                {% for m in methods %}<option value="{{ m }}" {% if m == method_filter %}selected{% endif %}>{{ m }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Status / Outcome</label>
+            <select id="filter-status" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onchange="applyFilters()">
+                <option value="">All Statuses</option>
+                <option value="TP_HIT">TP_HIT (Win)</option>
+                <option value="MANUAL_CANCEL">MANUAL_CANCEL</option>
+                <option value="SL_HIT">SL_HIT (Loss)</option>
+                <option value="win">Win</option>
+                <option value="loss">Loss</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Min Confidence</label>
+            <input type="number" id="filter-confidence" placeholder="0-100" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" oninput="applyFilters()">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Min Imbalance %</label>
+            <input type="number" id="filter-imbalance" placeholder="0-100" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" oninput="applyFilters()">
+        </div>
+    </div>
+</div>
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+        <h2 id="trade-count-heading" class="text-lg font-semibold text-gray-900">Trade List ({{ trades|length }})</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Date</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Method</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Status</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Entry</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">P/L %</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Confidence</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Imbalance</th>
+                </tr>
+            </thead>
+            <tbody id="trades-tbody" class="divide-y divide-gray-200">
+                {% for t in trades %}
+                <tr class="trade-row hover:bg-gray-50 transition-colors" data-symbol="{{ t.symbol }}" data-method="{{ t.method }}" data-status="{{ t.status }}" data-outcome="{{ t.outcome }}" data-confidence="{{ t.confidence or 0 }}" data-imbalance="{{ t.imbalance_pct or 0 }}">
+                    <td class="px-6 py-4 text-gray-600 text-xs">{{ t.date }}</td>
+                    <td class="px-6 py-4 font-medium text-gray-900">{{ t.symbol }}</td>
+                    <td class="px-6 py-4 text-gray-600">{{ t.method or '—' }}</td>
+                    <td class="px-6 py-4 text-gray-600"><span class="badge bg-gray-100 text-gray-800">{{ t.status or t.outcome or '—' }}</span></td>
+                    <td class="px-6 py-4 text-right font-mono text-gray-700">{{ '%.4f'|format(t.entry_price) if t.entry_price else '—' }}</td>
+                    <td class="px-6 py-4 text-right font-mono {% if t.profit_pct >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ '%.2f'|format(t.profit_pct) if t.profit_pct is not none else '—' }}%</td>
+                    <td class="px-6 py-4 text-center text-gray-700 font-semibold">{{ t.confidence or '—' }}%</td>
+                    <td class="px-6 py-4 text-center font-mono text-amber-600">{{ '%.2f'|format(t.imbalance_pct) if t.imbalance_pct is not none else '—' }}%</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="px-6 py-8 text-center text-gray-500">No trades found</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function applyFilters() {
+    const sym = document.getElementById('filter-symbol').value.toUpperCase();
+    const method = document.getElementById('filter-method').value;
+    const status = document.getElementById('filter-status').value.toUpperCase();
+    const minConf = parseFloat(document.getElementById('filter-confidence').value) || 0;
+    const minImb = parseFloat(document.getElementById('filter-imbalance').value) || 0;
+
+    const rows = document.querySelectorAll('.trade-row');
+    let visibleCount = 0;
+
+    rows.forEach(row => {
+        const rSym = (row.dataset.symbol || '').toUpperCase();
+        const rMethod = row.dataset.method || '';
+        const rStatus = (row.dataset.status || '').toUpperCase();
+        const rOutcome = (row.dataset.outcome || '').toUpperCase();
+        const rConf = parseFloat(row.dataset.confidence) || 0;
+        const rImb = parseFloat(row.dataset.imbalance) || 0;
+
+        let match = true;
+        if (sym && !rSym.includes(sym)) match = false;
+        if (method && rMethod !== method) match = false;
+        if (status && rStatus !== status && rOutcome !== status) match = false;
+        if (minConf && rConf < minConf) match = false;
+        if (minImb && rImb < minImb) match = false;
+
+        if (match) {
+            row.classList.remove('hidden');
+            visibleCount++;
+        } else {
+            row.classList.add('hidden');
+        }
+    });
+
+    document.getElementById('trade-count-heading').innerText = `Trade List (${visibleCount})`;
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    try {
+        const liveTrades = await fetchLive('trades?limit=200');
+        if (liveTrades && liveTrades.rows && liveTrades.rows.length > 0) {
+            const tbody = document.getElementById('trades-tbody');
+            tbody.innerHTML = liveTrades.rows.map(t => `
+                <tr class="trade-row hover:bg-gray-50 transition-colors" data-symbol="${esc(t.symbol)}" data-method="${esc(t.method)}" data-status="${esc(t.status)}" data-outcome="${esc(t.outcome)}" data-confidence="${t.confidence || 0}" data-imbalance="${t.imbalance_pct || 0}">
+                    <td class="px-6 py-4 text-gray-600 text-xs">${esc(t.date)}</td>
+                    <td class="px-6 py-4 font-medium text-gray-900">${esc(t.symbol)}</td>
+                    <td class="px-6 py-4 text-gray-600">${esc(t.method || '—')}</td>
+                    <td class="px-6 py-4 text-gray-600"><span class="badge bg-indigo-100 text-indigo-800">${esc(t.status || t.outcome || '—')}</span></td>
+                    <td class="px-6 py-4 text-right font-mono text-gray-700">${fmtMoney(t.entry_price, 4)}</td>
+                    <td class="px-6 py-4 text-right font-mono ${t.profit_pct >= 0 ? 'text-green-600' : 'text-red-600'}">${fmtMoney(t.profit_pct)}%</td>
+                    <td class="px-6 py-4 text-center text-gray-700 font-semibold">${esc(t.confidence || '—')}%</td>
+                    <td class="px-6 py-4 text-center font-mono text-amber-600">${fmtMoney(t.imbalance_pct)}%</td>
+                </tr>
+            `).join('');
+            applyFilters();
+        }
+    } catch(e) {
+        console.warn("Failed to load live trades", e);
+    }
+});
+</script>
+{% endblock %}

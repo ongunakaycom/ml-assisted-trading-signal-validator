@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Blacklist</h1>
+    <p class="text-gray-600 mt-1">Blocked coins from the blacklist table.</p>
+</div>
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+        <h2 class="text-lg font-semibold text-gray-900">Blocked Coins ({{ rows|length }})</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">#</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Reason</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Source</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Added At</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for row in rows %}
+                <tr class="hover:bg-red-50 transition-colors">
+                    <td class="px-6 py-4 text-gray-500 text-center">{{ loop.index }}</td>
+                    <td class="px-6 py-4 font-medium text-red-700">{{ row.symbol }}</td>
+                    <td class="px-6 py-4 text-gray-600">{{ row.reason }}</td>
+                    <td class="px-6 py-4 text-gray-600">{{ row.source }}</td>
+                    <td class="px-6 py-4 text-gray-600">{{ row.added_at }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">No coins on the blacklist.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

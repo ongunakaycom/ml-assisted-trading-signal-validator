@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900">Symbol Statistics</h1>
+    <p class="text-gray-600 mt-1">Trade count, win rate, and average profit per coin.</p>
+</div>
+
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Coin</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Trades</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">WR</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-right">Avg Profit</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-right">Total Profit</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Last Trade</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for s in symbols %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-6 py-4 font-medium text-gray-900">{{ s.symbol }}</td>
+                    <td class="px-6 py-4 text-center text-gray-600">{{ s.total }}</td>
+                    <td class="px-6 py-4 text-center {% if s.win_rate >= 80 %}text-green-600 font-semibold{% else %}text-gray-600{% endif %}">{{ s.win_rate }}%</td>
+                    <td class="px-6 py-4 text-right font-mono text-gray-700">{{ s.avg_profit }}%</td>
+                    <td class="px-6 py-4 text-right font-mono text-gray-700">{{ s.total_profit }}%</td>
+                    <td class="px-6 py-4 text-gray-600">{{ s.last_trade }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="px-6 py-8 text-center text-gray-500">No data</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

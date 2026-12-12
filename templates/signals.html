@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6 flex justify-between items-center">
+    <div>
+        <h1 class="text-2xl font-bold text-gray-900">Signals & Telemetry</h1>
+        <p class="text-gray-600 mt-1">Active signals, gate funnel analysis, and real-time log console.</p>
+    </div>
+    <!-- Tabs -->
+    <div class="flex bg-gray-200 p-1 rounded-lg gap-1">
+        <button onclick="switchTab('signals')" id="tab-btn-signals" class="px-4 py-2 text-sm font-medium rounded-md bg-white text-indigo-600 shadow-sm">Signals</button>
+        <button onclick="switchTab('funnel')" id="tab-btn-funnel" class="px-4 py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900">Gate Funnel</button>
+        <button onclick="switchTab('logs')" id="tab-btn-logs" class="px-4 py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900">Live Logs</button>
+    </div>
+</div>
+
+<!-- Tab 1: Signals -->
+<div id="tab-signals" class="tab-content">
+    {% if signals %}
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b border-gray-200 bg-gray-50">
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Entry</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">TP</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-center">Confidence</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Reason</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Created At</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    {% for s in signals %}
+                    <tr class="hover:bg-amber-50 transition-colors">
+                        <td class="px-6 py-4 font-medium text-gray-900">{{ s.symbol }}</td>
+                        <td class="px-6 py-4 text-right font-mono text-gray-700">{{ '%.4f'|format(s.entry_price) if s.entry_price else '—' }}</td>
+                        <td class="px-6 py-4 text-right font-mono text-green-600">{{ '%.4f'|format(s.tp_price) if s.tp_price else '—' }}</td>
+                        <td class="px-6 py-4 text-center text-gray-700">{{ s.confidence }}%</td>
+                        <td class="px-6 py-4 text-gray-600">{{ s.reason }}</td>
+                        <td class="px-6 py-4 text-gray-600">{{ s.added_at }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center">
+        <p class="text-gray-500">No active signals.</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Tab 2: Gate Funnel (#funnel-view) -->
+<div id="tab-funnel" class="tab-content hidden space-y-6">
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Gate Funnel Drop-off Analysis</h2>
+        <div id="funnel-bars" class="space-y-3">
+            <p class="text-sm text-gray-500">Loading funnel metrics...</p>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Near-Miss Inspector</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="border-b border-gray-200 bg-gray-50">
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Score</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Passed</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Missing Criteria</th>
+                        <th class="px-6 py-3 text-sm font-semibold text-gray-500">Created At</th>
+                    </tr>
+                </thead>
+                <tbody id="near-misses-tbody" class="divide-y divide-gray-200">
+                    <tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">No near misses</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 3: Live Logs (#live-log-console) -->
+<div id="tab-logs" class="tab-content hidden space-y-4">
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-2 items-center">
+            <input type="text" id="log-filter-symbol" placeholder="Symbol..." class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+            <input type="text" id="log-filter-gate" placeholder="Gate..." class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+            <select id="log-filter-level" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+                <option value="ALL">All Levels</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="ERROR">ERROR</option>
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <button onclick="toggleLogs()" id="log-pause-btn" class="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium">Pause</button>
+            <button onclick="clearLogs()" class="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium">Clear</button>
+        </div>
+    </div>
+
+    <div class="bg-gray-900 text-green-400 font-mono text-xs rounded-xl p-4 h-[500px] overflow-y-auto shadow-inner" id="live-log-console">
+        <div class="text-gray-500">[System] Terminal console initialized. Waiting for log stream...</div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    ['signals', 'funnel', 'logs'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        document.getElementById(`tab-btn-${t}`).className = "px-4 py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900";
+    });
+    document.getElementById(`tab-${tab}`).classList.remove('hidden');
+    document.getElementById(`tab-btn-${tab}`).className = "px-4 py-2 text-sm font-medium rounded-md bg-white text-indigo-600 shadow-sm";
+}
+
+let logBuffer = [];
+let isPaused = false;
+
+function toggleLogs() {
+    isPaused = !isPaused;
+    document.getElementById('log-pause-btn').innerText = isPaused ? 'Resume' : 'Pause';
+    document.getElementById('log-pause-btn').className = isPaused ? 'px-4 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg text-sm font-medium' : 'px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium';
+}
+
+function clearLogs() {
+    logBuffer = [];
+    document.getElementById('live-log-console').innerHTML = '<div class="text-gray-500">[System] Log console cleared.</div>';
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+    // Load funnel & near misses
+    try {
+        const funnel = await fetchLive('funnel');
+        if (funnel) {
+            if (funnel.cycles && funnel.cycles.length > 0) {
+                const bars = funnel.cycles.slice(0, 10).map(c => `
+                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm">
+                        <div>
+                            <span class="font-bold text-gray-800">Cycle #${esc(c.cycle_id || '—')}</span>
+                            <span class="text-xs text-gray-500 ml-2">${esc(c.started_at || '')}</span>
+                        </div>
+                        <div class="flex gap-4 text-xs font-medium">
+                            <span>Scanned: <b class="text-indigo-600">${c.scanned || 0}</b></span>
+                            <span>Prefiltered: <b class="text-blue-600">${c.prefiltered || 0}</b></span>
+                            <span>Macro Pass: <b class="text-green-600">${c.macro_pass_count || 0}</b></span>
+                            <span>Gate4 Rejects: <b class="text-red-600">${c.gate4_rejects || 0}</b></span>
+                            <span>Signals: <b class="text-emerald-600">${c.signals || 0}</b></span>
+                        </div>
+                    </div>
+                `).join('');
+                document.getElementById('funnel-bars').innerHTML = bars;
+            } else {
+                document.getElementById('funnel-bars').innerHTML = '<p class="text-sm text-gray-500">No cycle funnel records available.</p>';
+            }
+
+            if (funnel.near_misses && funnel.near_misses.length > 0) {
+                const rows = funnel.near_misses.map(n => `
+                    <tr>
+                        <td class="px-6 py-4 font-bold text-gray-900">${esc(n.symbol)}</td>
+                        <td class="px-6 py-4 text-center font-mono text-indigo-600">${esc(n.score)}</td>
+                        <td class="px-6 py-4 text-center text-green-600">${esc(n.passed)}</td>
+                        <td class="px-6 py-4 text-gray-600 text-xs">${esc(JSON.stringify(n.missing))}</td>
+                        <td class="px-6 py-4 text-gray-500 text-xs">${esc(n.created_at)}</td>
+                    </tr>
+                `).join('');
+                document.getElementById('near-misses-tbody').innerHTML = rows;
+            }
+        }
+    } catch(e) {
+        console.warn("Failed to load funnel data", e);
+    }
+
+    // Connect SSE for live logs
+    try {
+        connectSSE((type, data) => {
+            if (type === 'log_line' || data.message) {
+                logBuffer.push(data);
+                if (logBuffer.length > 500) logBuffer.shift();
+
+                const symbolFilter = document.getElementById('log-filter-symbol').value.toUpperCase();
+                const gateFilter = document.getElementById('log-filter-gate').value.toUpperCase();
+                const levelFilter = document.getElementById('log-filter-level').value;
+
+                const sym = (data.symbol || '').toUpperCase();
+                const gate = (data.gate || '').toUpperCase();
+                const lvl = (data.level || 'INFO').toUpperCase();
+
+                if (symbolFilter && !sym.includes(symbolFilter)) return;
+                if (gateFilter && !gate.includes(gateFilter)) return;
+                if (levelFilter !== 'ALL' && lvl !== levelFilter) return;
+
+                const consoleEl = document.getElementById('live-log-console');
+                const line = document.createElement('div');
+                line.className = lvl === 'ERROR' ? 'text-red-400' : (lvl === 'WARN' ? 'text-amber-400' : 'text-green-400');
+                line.innerText = `[${data.timestamp || new Date().toLocaleTimeString()}] [${lvl}] [${data.component || 'ENGINE'}] ${data.symbol ? '(' + data.symbol + ')' : ''} ${data.message || JSON.stringify(data)}`;
+                consoleEl.appendChild(line);
+
+                if (!isPaused) {
+                    consoleEl.scrollTop = consoleEl.scrollHeight;
+                }
+            }
+        });
+    } catch(e) {}
+});
+</script>
+{% endblock %}

@@ -1,13 +1,17 @@
 import sqlite3
 import os
-from flask import Flask, render_template, request
+import requests
+from flask import Flask, render_template, request, jsonify, Response, stream_with_context
 
 app = Flask(__name__)
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'trade_history.db')
+LIVE_API_BASE_URL = os.getenv('LIVE_API_BASE_URL', 'https://coinbase-bot.fly.dev')
 
 
 def query(sql, params=()):
+    if not os.path.exists(DB_PATH):
+        return []
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
@@ -20,6 +24,8 @@ def query(sql, params=()):
 
 
 def one(sql, params=()):
+    if not os.path.exists(DB_PATH):
+        return None
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
@@ -41,6 +47,40 @@ def base_symbol(symbol):
     return s
 
 
+@app.context_processor
+def inject_globals():
+    api_base = request.args.get('api') or os.getenv('LIVE_API_BASE_URL', 'https://coinbase-bot.fly.dev')
+    return {'live_api_base': api_base}
+
+
+@app.route('/api/<path:path>', methods=['GET'])
+def proxy_api(path):
+    api_base = request.args.get('api') or os.getenv('LIVE_API_BASE_URL', 'https://coinbase-bot.fly.dev')
+    url = f"{api_base.rstrip('/')}/api/{path}"
+    # Forward query parameters if any
+    qs = request.query_string.decode('utf-8')
+    if qs:
+        url += f"?{qs}"
+    
+    if path == 'stream':
+        # Optional streaming SSE proxy or forward chunked
+        try:
+            req = requests.get(url, stream=True, timeout=5)
+            def generate():
+                for chunk in req.iter_content(chunk_size=1024):
+                    if chunk:
+                        yield chunk
+            return Response(stream_with_context(generate()), content_type=req.headers.get('content-type', 'text/event-stream'))
+        except Exception:
+            return jsonify({'error': 'Live stream unavailable'}), 503
+
+    try:
+        resp = requests.get(url, timeout=3.0)
+        return Response(resp.content, status=resp.status_code, content_type=resp.headers.get('content-type', 'application/json'))
+    except Exception as e:
+        return jsonify({'error': str(e), 'status': 'offline'}), 503
+
+
 @app.route('/')
 def dashboard():
     overall = one('''
@@ -50,16 +90,16 @@ def dashboard():
                ROUND(AVG(profit_pct), 2) as avg_profit,
                ROUND(SUM(profit_pct), 2) as total_profit
         FROM trades WHERE outcome IN ('win', 'loss')
-    ''')
-    total = overall['total'] or 0
-    wins = overall['wins'] or 0
-    losses = overall['losses'] or 0
+    ''') or {'total': 0, 'wins': 0, 'losses': 0, 'avg_profit': 0, 'total_profit': 0}
+    total = overall.get('total') or 0
+    wins = overall.get('wins') or 0
+    losses = overall.get('losses') or 0
     overall['win_rate'] = round(wins / total * 100, 1) if total else 0
 
     open_trades = query('SELECT * FROM open_trades ORDER BY date DESC')
     active_signals = query('SELECT * FROM active_signals ORDER BY added_at DESC')
-    blacklist_count = one('SELECT COUNT(*) as n FROM blacklist')['n']
-    shadow_count = one('SELECT COUNT(*) as n FROM shadow_trades')['n']
+    blacklist_count = one('SELECT COUNT(*) as n FROM blacklist')['n'] if one('SELECT COUNT(*) as n FROM blacklist') else 0
+    shadow_count = one('SELECT COUNT(*) as n FROM shadow_trades')['n'] if one('SELECT COUNT(*) as n FROM shadow_trades') else 0
 
     # last 5 realized trades
     recent = query('''
@@ -107,7 +147,7 @@ def trades():
     sql += ' ORDER BY date DESC'
 
     rows = query(sql, tuple(params))
-    methods = [r['method'] for r in query('SELECT DISTINCT method FROM trades ORDER BY method')]
+    methods = [r['method'] for r in query('SELECT DISTINCT method FROM trades ORDER BY method') if r.get('method')]
     return render_template('trades.html', trades=rows, methods=methods,
                            symbol_filter=symbol_filter, method_filter=method_filter,
                            outcome_filter=outcome_filter)

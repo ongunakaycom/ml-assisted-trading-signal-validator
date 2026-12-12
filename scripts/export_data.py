@@ -126,5 +126,36 @@ with open(os.path.join(OUT_DIR, 'counts.json'), 'w', encoding='utf-8') as f:
     json.dump(counts, f, ensure_ascii=False, indent=2)
 print(f'Exported counts.json: {counts}')
 
+# Check if columns exist in trades table for FIX 88E export enhancement
+cur.execute("PRAGMA table_info(trades)")
+trade_cols = [col[1] for col in cur.fetchall()]
+extra_cols = [c for c in ['confidence', 'imbalance_pct', 'method', 'ai_reasoning'] if c in trade_cols]
+if extra_cols:
+    print(f"Trades export includes FIX 88E columns: {extra_cols}")
+
+# Funnel summary export (static/data/funnel.json) read from gate_funnel.db if available
+FUNNEL_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'gate_funnel.db')
+funnel_data = {"cycles": [], "near_misses": [], "totals": {"cycles": 0, "signals": 0, "gate_rejections": 0}}
+if os.path.exists(FUNNEL_DB_PATH):
+    try:
+        fconn = sqlite3.connect(FUNNEL_DB_PATH)
+        fconn.row_factory = sqlite3.Row
+        fcur = fconn.cursor()
+        fcur.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        tables = [t['name'] for t in fcur.fetchall()]
+        if 'funnel_cycles' in tables:
+            fcur.execute("SELECT * FROM funnel_cycles ORDER BY started_at DESC LIMIT 50")
+            funnel_data["cycles"] = [dict(r) for r in fcur.fetchall()]
+        if 'near_misses' in tables:
+            fcur.execute("SELECT * FROM near_misses ORDER BY created_at DESC LIMIT 50")
+            funnel_data["near_misses"] = [dict(r) for r in fcur.fetchall()]
+        fconn.close()
+        print("Exported funnel data from gate_funnel.db")
+    except Exception as e:
+        print(f"Could not read gate_funnel.db: {e}")
+
+with open(os.path.join(OUT_DIR, 'funnel.json'), 'w', encoding='utf-8') as f:
+    json.dump(funnel_data, f, ensure_ascii=False, indent=2)
+
 conn.close()
 print('Done.')

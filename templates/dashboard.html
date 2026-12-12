@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6 flex justify-between items-center">
+    <div>
+        <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <p class="text-gray-600 mt-1">Live telemetry and realized trading performance.</p>
+    </div>
+    <div id="health-metrics" class="flex gap-2"></div>
+</div>
+
+<!-- KPI Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Realized Trades</p>
+        <p id="kpi-total" class="text-3xl font-bold mt-1">{{ overall.total }}</p>
+        <p class="text-xs text-gray-400 mt-2">Trades with TP/SL outcome</p>
+    </div>
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Win Rate</p>
+        <p id="kpi-winrate" class="text-3xl font-bold mt-1 text-green-600">{{ overall.win_rate }}%</p>
+        <p id="kpi-winloss" class="text-xs text-gray-400 mt-2">{{ overall.wins }} wins / {{ overall.losses }} losses</p>
+    </div>
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Avg Profit/Loss</p>
+        <p id="kpi-avgprofit" class="text-3xl font-bold mt-1 {% if overall.avg_profit >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ overall.avg_profit }}%</p>
+        <p id="kpi-totprofit" class="text-xs text-gray-400 mt-2">Total: {{ overall.total_profit }}%</p>
+    </div>
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Open Positions</p>
+        <p id="kpi-open" class="text-3xl font-bold mt-1 text-indigo-600">{{ open_trades|length }}</p>
+        <p id="kpi-unrealized" class="text-xs text-gray-400 mt-2">Unrealized PnL: —</p>
+    </div>
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Signals / Cycle</p>
+        <p id="kpi-signals-cycle" class="text-3xl font-bold mt-1 text-amber-600">—</p>
+        <p class="text-xs text-gray-400 mt-2">Frequency rate</p>
+    </div>
+    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Manual Cancels</p>
+        <p id="kpi-cancel" class="text-3xl font-bold mt-1 text-red-600">{{ blacklist_count }}</p>
+        <p id="kpi-cancel-pnl" class="text-xs text-gray-400 mt-2">Avg PnL: —</p>
+    </div>
+</div>
+
+<!-- Real-Time Signal & AI Verdict Feed -->
+<div class="mb-8 bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+    <h2 class="text-lg font-semibold text-gray-900 mb-4">Real-Time Signal & AI Verdict Feed</h2>
+    <div id="live-signal-feed" class="space-y-3 max-h-96 overflow-y-auto">
+        <p class="text-gray-500 text-sm">Waiting for live signal events...</p>
+    </div>
+</div>
+
+<!-- Recent trades -->
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+        <h2 class="text-lg font-semibold text-gray-900">Recent Realized Trades</h2>
+        <a href="/trades" class="text-sm text-indigo-600 font-medium hover:underline">View all →</a>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Date</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Method</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Status</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">P/L %</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Outcome</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for t in recent %}
+                <tr>
+                    <td class="px-6 py-4 text-sm text-gray-700">{{ t.date }}</td>
+                    <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ t.symbol }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ t.method or '—' }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ t.status }}</td>
+                    <td class="px-6 py-4 text-sm text-right font-mono {% if t.profit_pct >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ t.profit_pct }}%</td>
+                    <td class="px-6 py-4">
+                        <span class="badge {% if t.outcome == 'win' %}bg-green-100 text-green-700{% else %}bg-red-100 text-red-700{% endif %}">{{ t.outcome }}</span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="px-6 py-8 text-center text-gray-500">No data</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Method performance -->
+<div class="mt-8 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="text-lg font-semibold text-gray-900">Method Performance</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+            <thead>
+                <tr class="border-b border-gray-200 bg-gray-50">
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Method</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Count</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">WR</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Avg Profit</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Total Profit</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for m in methods %}
+                <tr>
+                    <td class="px-6 py-4 text-sm text-gray-900">{{ m.method }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600 text-center">{{ m.count }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600 text-center font-semibold">{{ m.win_rate }}%</td>
+                    <td class="px-6 py-4 text-sm text-right font-mono {% if m.avg_profit >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ m.avg_profit }}%</td>
+                    <td class="px-6 py-4 text-sm text-right font-mono {% if m.total_profit >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ m.total_profit }}%</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">No data</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    try {
+        const [health, overview] = await Promise.all([
+            fetchLive('health'),
+            fetchLive('overview')
+        ]);
+
+        if (overview && overview.realized) {
+            document.getElementById('kpi-total').innerText = overview.realized.total;
+            document.getElementById('kpi-winrate').innerText = overview.realized.win_rate + '%';
+            document.getElementById('kpi-winloss').innerText = `${overview.realized.wins} wins / ${overview.realized.losses} losses`;
+            document.getElementById('kpi-avgprofit').innerText = overview.realized.avg_profit + '%';
+            document.getElementById('kpi-open').innerText = overview.open_positions || 0;
+            document.getElementById('kpi-unrealized').innerText = `Unrealized PnL: ${overview.open_unrealized_pnl || 0}%`;
+            document.getElementById('kpi-signals-cycle').innerText = overview.signals_per_cycle ?? '—';
+            if (overview.manual_cancel) {
+                document.getElementById('kpi-cancel').innerText = overview.manual_cancel.count;
+                document.getElementById('kpi-cancel-pnl').innerText = `Avg PnL: ${overview.manual_cancel.avg_pnl}%`;
+            }
+        }
+
+        if (health) {
+            document.getElementById('health-metrics').innerHTML = `
+                <span class="px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-medium text-gray-600 shadow-sm">Uptime: ${Math.round(health.uptime_s || 0)}s</span>
+                <span class="px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-medium text-gray-600 shadow-sm">Cycle: #${health.cycle || '—'} (${health.last_cycle_duration_s || '—'}s)</span>
+                <span class="px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-medium text-gray-600 shadow-sm">Rate Limit Waits: ${health.rate_limit_waits || 0}</span>
+            `;
+        }
+    } catch(e) {
+        console.warn("Failed to load live overview/health", e);
+    }
+
+    // Connect SSE for live feed
+    try {
+        connectSSE((type, data) => {
+            const feed = document.getElementById('live-signal-feed');
+            if (type === 'signal_event' || data.symbol) {
+                if (feed.querySelector('p')) feed.innerHTML = '';
+                const div = document.createElement('div');
+                div.className = "p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm flex justify-between items-start";
+                div.innerHTML = `
+                    <div>
+                        <span class="font-bold text-indigo-600">${esc(data.symbol)}</span> 
+                        <span class="badge bg-indigo-100 text-indigo-700 ml-2">${esc(data.decision || data.gate || 'SIGNAL')}</span>
+                        <p class="text-xs text-gray-600 mt-1">${esc(data.ai_reasoning || data.message || '')}</p>
+                    </div>
+                    <span class="text-xs text-gray-400">${esc(data.ts || new Date().toLocaleTimeString())}</span>
+                `;
+                feed.prepend(div);
+            }
+        });
+    } catch(e) {}
+});
+</script>
+{% endblock %}

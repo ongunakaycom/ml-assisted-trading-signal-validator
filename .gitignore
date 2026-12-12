@@ -1,5 +1,4 @@
-@"
-# Environment (ASLA commit etme)
+# Environment
 .env
 .env.*
 *.key
@@ -11,17 +10,14 @@ __pycache__/
 venv/
 .venv/
 
-# Data
-data/*.csv
-data/*.json
+# Data / runtime artefacts
+data/
 logs/
-trading_bot.log
+*.log
+*.zip
 
 # IDE
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-"@ | Out-File -Encoding utf8 .gitignore
-
-Write-Host "✅ .gitignore oluşturuldu" -ForegroundColor Green
