@@ -13,8 +13,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Install dependencies & verify
@@ -23,3 +23,28 @@ jobs:
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           python -m compileall -q .
           if command -v pytest >/dev/null 2>&1 && [ -d tests ]; then pytest; fi
+      - name: Build Pages site
+        run: python scripts/build_pages.py
+      - name: Assert _site/ contains no build artefacts
+        run: |
+          disallowed="$(find _site -type f \( -name '*.db' -o -name '*.py' -o -name '*.log' \))"
+          if [ -n "$disallowed" ]; then
+            echo "::error::_site/ contains disallowed files:"
+            echo "$disallowed"
+            exit 1
+          fi
+
+  deploy-cloudflare:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_API_TOKEN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build Pages site
+        run: python scripts/build_pages.py
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site --project-name=msv-signal-validator --branch=main
