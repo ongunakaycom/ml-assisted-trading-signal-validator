@@ -3,45 +3,56 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
 <title>Symbols – ML Signal Validator</title>
-<link rel="stylesheet" href="static/css/style.css">
+<link rel="stylesheet" href="./static/css/style.css?v=2">
 </head>
 <body>
 <div id="navbar"></div>
 <div class="container page">
-  <h1>Symbols</h1>
-  <p class="subtitle">Performance aggregated by traded symbol (base symbol).</p>
+  <div class="page-head">
+    <div>
+      <h1>Symbols</h1>
+      <p class="subtitle">Performance aggregated by traded symbol (base symbol).</p>
+    </div>
+  </div>
+
   <div class="card">
     <div class="card-body">
-      <div class="table-wrap" id="symbols-table"></div>
+      <div class="table-wrap" id="symbols-table"><div class="empty">Loading symbol statistics…</div></div>
     </div>
   </div>
 </div>
 
-<script src="static/js/app.js"></script>
+<script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
   document.getElementById('navbar').innerHTML = renderNavbar('symbols.html');
-  const rows = await fetchJson('symbols.json');
-
-  document.getElementById('symbols-table').innerHTML = buildTable({
-    columns: [
-      { label: 'Symbol' }, { label: 'Total' }, { label: 'Wins' },
-      { label: 'Losses' }, { label: 'Win Rate' }, { label: 'Avg Profit' },
-      { label: 'Total Profit' }, { label: 'Last Trade' },
-    ],
-    rows,
-    rowRenderer: (r) => `
-      <td>${esc(r.symbol)}</td>
-      <td>${r.total}</td>
-      <td>${r.wins}</td>
-      <td>${r.losses}</td>
-      <td class="num">${fmtPct(r.win_rate)}</td>
-      <td class="num">${fmtMoney(r.avg_profit)}%</td>
-      <td class="num">${fmtMoney(r.total_profit)}%</td>
-      <td>${esc(r.last_trade)}</td>
-    `,
-  });
+  try {
+    const rows = await fetchJson('symbols.json');
+    document.getElementById('symbols-table').innerHTML = buildTable({
+      columns: [
+        { label: 'Symbol' }, { label: 'Total', className: 'text-center' },
+        { label: 'Wins', className: 'text-center' }, { label: 'Losses', className: 'text-center' },
+        { label: 'Win Rate', className: 'text-center' }, { label: 'Avg Profit', className: 'text-right' },
+        { label: 'Total Profit', className: 'text-right' }, { label: 'Last Trade' },
+      ],
+      rows: rows || [],
+      rowRenderer: (r) => `
+        <td class="font-medium">${esc(r.symbol)}</td>
+        <td class="text-center">${fmtNum(r.total)}</td>
+        <td class="text-center text-green">${fmtNum(r.wins)}</td>
+        <td class="text-center text-red">${fmtNum(r.losses)}</td>
+        <td class="text-center ${Number(r.win_rate) >= 80 ? 'text-green font-medium' : ''}">${fmtPct(r.win_rate)}</td>
+        <td class="num ${pnlClass(r.avg_profit)}">${fmtMoney(r.avg_profit)}%</td>
+        <td class="num ${pnlClass(r.total_profit)}">${fmtMoney(r.total_profit)}%</td>
+        <td>${esc(fmtDate(r.last_trade))}</td>
+      `,
+      emptyMsg: 'No symbol statistics found.',
+    });
+  } catch (e) {
+    document.getElementById('symbols-table').innerHTML = '<div class="empty">Failed to load symbols: ' + esc(e.message) + '</div>';
+  }
 })();
 </script>
 </body>

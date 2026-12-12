@@ -1,106 +1,607 @@
-const BASE = 'static/data';
-const LIVE_API_BASE_URL = localStorage.getItem('LIVE_API_BASE_URL') || document.querySelector('meta[name="live-api-base"]')?.content || 'https://coinbase-bot.fly.dev';
+/* ML Signal Validator – shared dashboard runtime.
+ *
+ * Classic script (no modules) so every helper below is available both as a
+ * global binding and explicitly on `window`. The root GitHub Pages HTML files
+ * rely on these globals.
+ *
+ * Data strategy: live-first (telemetry REST API on Fly.io) with a transparent
+ * fallback to the exported snapshots in ./static/data/*.json.
+ */
+(function () {
+  'use strict';
 
-async function fetchLive(path) {
-  const url = new URLSearchParams(window.location.search).get('api') || LIVE_API_BASE_URL;
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), 2500);
+  var DEFAULT_LIVE_API = 'https://coinbase-bot.fly.dev';
+  var BASE = './static/data';
 
-  try {
-    const res = await fetch(`${url}/api/${path}`, { signal: controller.signal });
-    clearTimeout(id);
-    if (!res.ok) throw new Error(`Live API ${res.status}`);
-    return await res.json();
-  } catch (e) {
-    clearTimeout(id);
-    console.warn(`Fallback to static data for ${path}: ${e.message}`);
-    const res = await fetch(`${BASE}/${path.split('?')[0].replace(/\//g, '_')}.json?t=${Date.now()}`);
-    return await res.json();
+  function readLiveBase() {
+    try {
+      var qs = new URLSearchParams(window.location.search).get('api');
+      if (qs) return qs.replace(/\/+$/, '');
+    } catch (e) { /* ignore */ }
+    try {
+      var stored = localStorage.getItem('LIVE_API_BASE_URL');
+      if (stored) return stored.replace(/\/+$/, '');
+    } catch (e) { /* ignore */ }
+    var meta = document.querySelector('meta[name="live-api-base"]');
+    if (meta && meta.content) return meta.content.replace(/\/+$/, '');
+    return DEFAULT_LIVE_API;
   }
-}
 
-function fmtMoney(n, dec = 2) {
-  if (n == null || n === undefined) return '–';
-  return Number(n).toFixed(dec);
-}
+  var LIVE_API_BASE_URL = readLiveBase();
 
-function fmtPct(n, dec = 1) {
-  if (n == null || n === undefined) return '–';
-  return Number(n).toFixed(dec) + '%';
-}
+  /* ------------------------------------------------------------------ */
+  /* Status badge                                                        */
+  /* ------------------------------------------------------------------ */
+  var dataState = 'connecting';
+  var dataDetail = '';
 
-function esc(str) {
-  if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function badgeForOutcome(outcome) {
-  if (!outcome) return '<span class="badge badge-ignored">–</span>';
-  const o = String(outcome).toLowerCase();
-  if (o === 'win') return '<span class="badge badge-win">Win</span>';
-  if (o === 'loss') return '<span class="badge badge-loss">Loss</span>';
-  return `<span class="badge badge-ignored">${esc(outcome)}</span>`;
-}
-
-function badgeForStatus(status) {
-  if (!status) return '<span class="badge badge-ignored">–</span>';
-  const s = String(status).toUpperCase();
-  if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
-  if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
-  if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
-  if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
-  return `<span class="badge badge-ignored">${esc(status)}</span>`;
-}
-
-function renderNavbar(activePage) {
-  const pages = [
-    { href: 'index.html', label: 'Dashboard' },
-    { href: 'trades.html', label: 'Trades' },
-    { href: 'open-trades.html', label: 'Open Trades' },
-    { href: 'signals.html', label: 'Signals' },
-    { href: 'performance.html', label: 'Performance' },
-    { href: 'symbols.html', label: 'Symbols' },
-    { href: 'blacklist.html', label: 'Blacklist' },
-    { href: 'shadow.html', label: 'Shadow Trades' },
-  ];
-  const links = pages.map(p => {
-    const active = activePage === p.href ? 'active' : '';
-    return `<a href="${p.href}" class="${active}">${esc(p.label)}</a>`;
-  }).join('');
-  return `<nav class="navbar"><div class="container"><div class="navbar-inner"><div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div><div class="nav-links">${links}</div></div></div></nav>`;
-}
-
-function renderKpis(kpis) {
-  return kpis.map(k => `
-    <div class="kpi-card">
-      <div class="kpi-label">${esc(k.label)}</div>
-      <div class="kpi-value ${k.color || ''}">${esc(k.value)}</div>
-      <div class="kpi-sub">${esc(k.sub || '')}</div>
-    </div>
-  `).join('');
-}
-
-function buildTable({ columns, rows, rowRenderer, emptyMsg = 'No records found.' }) {
-  if (!rows || rows.length === 0) {
-    return `<div class="empty">${esc(emptyMsg)}</div>`;
+  function setDataSource(state, detail) {
+    dataState = state;
+    dataDetail = detail || '';
+    var badges = document.querySelectorAll('[data-live-badge], #live-badge');
+    for (var i = 0; i < badges.length; i++) {
+      var el = badges[i];
+      el.classList.remove('live', 'offline', 'connecting');
+      el.classList.add(state === 'live' ? 'live' : (state === 'snapshot' ? 'offline' : 'connecting'));
+      var label = state === 'live' ? 'LIVE' : (state === 'snapshot' ? 'SNAPSHOT' : 'CONNECTING');
+      el.innerHTML = '<span class="status-dot"></span>' + label +
+        (detail ? ' <span class="live-detail">' + esc(detail) + '</span>' : '');
+      el.setAttribute('title', state === 'live'
+        ? 'Streaming from ' + LIVE_API_BASE_URL
+        : (state === 'snapshot' ? 'Live API unavailable – using exported snapshot' : 'Checking live API…'));
+    }
   }
-  const thead = columns.map(c => `<th>${esc(c.label)}</th>`).join('');
-  const tbody = rows.map(r => `<tr>${rowRenderer(r)}</tr>`).join('');
-  return `<table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
-}
 
-let logsPaused = false;
-function toggleLogs() { logsPaused = !logsPaused; }
+  function initLiveStatus() {
+    setDataSource('connecting', '');
+    refreshHealth();
+    setInterval(refreshHealth, 30000);
+  }
 
-function connectSSE(onEvent) {
-  const url = new URLSearchParams(window.location.search).get('api') || LIVE_API_BASE_URL;
-  const es = new EventSource(`${url}/api/stream`);
-  es.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    onEvent(e.type, data);
+  function refreshHealth() {
+    fetchLive('health', 3500).then(function (h) {
+      setDataSource('live', h && h.commit ? h.commit : '');
+      var detail = document.getElementById('health-metrics');
+      if (detail && h) {
+        var regime = h.btc_regime || 'NORMAL';
+        detail.innerHTML =
+          '<span class="pill">Uptime ' + Math.round(h.uptime_s || 0) + 's</span>' +
+          '<span class="pill">Cycle #' + esc(h.cycle == null ? '—' : h.cycle) + '</span>' +
+          '<span class="pill">' + esc(h.last_cycle_duration_s == null ? '—' : h.last_cycle_duration_s) + 's / cycle</span>' +
+          '<span class="pill ' + (regime === 'NORMAL' ? 'pill-green' : 'pill-red') + '">BTC ' + esc(regime) + '</span>';
+      }
+    }).catch(function () {
+      setDataSource('snapshot', '');
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Fetching                                                            */
+  /* ------------------------------------------------------------------ */
+  function timeoutSignal(ms) {
+    if (typeof AbortController === 'undefined') return { signal: undefined, clear: function () {} };
+    var ctrl = new AbortController();
+    var id = setTimeout(function () { ctrl.abort(); }, ms);
+    return { signal: ctrl.signal, clear: function () { clearTimeout(id); } };
+  }
+
+  function fetchLive(path, timeoutMs) {
+    var t = timeoutSignal(timeoutMs || 4000);
+    var url = LIVE_API_BASE_URL + '/api/' + String(path).replace(/^\/+/, '');
+    return fetch(url, { signal: t.signal, cache: 'no-store' })
+      .then(function (res) {
+        t.clear();
+        if (!res.ok) throw new Error('Live API ' + res.status);
+        return res.json();
+      })
+      .catch(function (err) {
+        t.clear();
+        throw err;
+      });
+  }
+
+  function fetchSnapshot(name) {
+    return fetch(BASE + '/' + name + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('Snapshot ' + name + ' ' + res.status);
+        return res.json();
+      });
+  }
+
+  // Compatibility shim used by all root HTML pages: fetchJson('overall.json').
+  function fetchJson(name) {
+    return fetchLiveMapped(name)
+      .then(function (data) {
+        setDataSource('live', '');
+        return data;
+      })
+      .catch(function (err) {
+        if (window.console) console.warn('Live data for ' + name + ' failed (' + err.message + '), using snapshot.');
+        return fetchSnapshot(name).then(function (data) {
+          setDataSource('snapshot', '');
+          return data;
+        });
+      });
+  }
+
+  function fetchLiveMapped(name) {
+    var live;
+    switch (name) {
+      case 'overall.json':
+        live = fetchLive('overview');
+        return live.then(function (o) {
+          var r = (o && o.realized) || {};
+          var total = Number(r.total || 0);
+          var avg = Number(r.avg_profit || 0);
+          return {
+            total: total,
+            wins: Number(r.wins || 0),
+            losses: Number(r.losses || 0),
+            win_rate: Number(r.win_rate || 0),
+            avg_profit: avg,
+            total_profit: round(avg * total, 2),
+            open_positions: o.open_positions || 0,
+            open_unrealized_pnl: o.open_unrealized_pnl,
+            signals_per_cycle: o.signals_per_cycle,
+            manual_cancel: o.manual_cancel
+          };
+        });
+
+      case 'methods.json':
+        return liveTrades().then(aggregateMethods);
+
+      case 'monthly.json':
+        return liveTrades().then(aggregateMonthly);
+
+      case 'symbols.json':
+        return liveTrades().then(aggregateSymbols);
+
+      case 'trades_realized.json':
+        return liveTrades().then(function (rows) {
+          return rows.filter(function (t) { return t.profit_pct != null; });
+        });
+
+      case 'trades.json':
+        return liveTrades();
+
+      case 'open_trades.json':
+        return fetchLive('signals/live').then(function (d) {
+          return (d && d.open) || [];
+        });
+
+      case 'active_signals.json':
+        return fetchLive('signals/live').then(function (d) {
+          return ((d && d.open) || []).map(function (t) {
+            var entry = Number(t.entry_price || 0);
+            var tp = t.tp_price != null ? Number(t.tp_price) : null;
+            return {
+              symbol: t.symbol,
+              entry_price: entry,
+              tp_price: tp,
+              tp_pct: tp && entry ? round(((tp - entry) / entry) * 100, 2) : null,
+              confidence: t.confidence,
+              reason: t.ai_reasoning || t.reason || t.method || 'live position',
+              added_at: t.date || t.added_at || ''
+            };
+          });
+        });
+
+      case 'funnel.json':
+        return fetchLive('funnel');
+
+      case 'health.json':
+        return fetchLive('health');
+
+      case 'logs_recent.json':
+        return fetchLive('logs/recent?limit=300');
+
+      default:
+        return Promise.reject(new Error('No live mapping for ' + name));
+    }
+  }
+
+  var _liveTradesCache = null;
+  var _liveTradesAt = 0;
+
+  function liveTrades() {
+    var now = Date.now();
+    if (_liveTradesCache && now - _liveTradesAt < 10000) {
+      return Promise.resolve(_liveTradesCache);
+    }
+    return fetchLive('trades?limit=1000').then(function (res) {
+      var rows = ((res && res.rows) || []).map(normalizeTrade);
+      _liveTradesCache = rows;
+      _liveTradesAt = Date.now();
+      return rows;
+    });
+  }
+
+  function normalizeTrade(t) {
+    var status = String(t.status || '').toUpperCase();
+    var outcome = t.outcome || (status === 'TP_HIT' ? 'win'
+      : (status === 'SL_HIT' || status === 'MANUAL_CANCEL' || status === 'IGNORED_FUTURES') ? 'loss'
+      : (status === 'OPEN' ? 'open' : ''));
+    if (outcome) outcome = String(outcome).toLowerCase();
+    return {
+      id: t.id,
+      date: t.date || t.created_at || '',
+      symbol: t.symbol || t.base_symbol || '',
+      base_symbol: t.base_symbol || baseSymbol(t.symbol || ''),
+      method: t.method || '',
+      status: status,
+      outcome: outcome,
+      direction: t.direction || 'Long',
+      entry_price: t.entry_price,
+      tp1_price: t.tp1_price != null ? t.tp1_price : t.tp_price,
+      stop_loss_price: t.stop_loss_price,
+      sl_price: t.sl_price,
+      profit_pct: t.profit_pct,
+      duration: t.duration || '',
+      confidence: t.confidence,
+      imbalance_pct: t.imbalance_pct,
+      ai_reasoning: t.ai_reasoning,
+      raw: t
+    };
+  }
+
+  function baseSymbol(symbol) {
+    return String(symbol || '').replace(/USDC$|USD$|-USD$/, '').replace(/-/g, '');
+  }
+
+  function round(v, dec) {
+    var p = Math.pow(10, dec || 0);
+    return Math.round((Number(v) || 0) * p) / p;
+  }
+
+  function parseDurationHours(d) {
+    if (d == null) return 0;
+    if (typeof d === 'number') return d;
+    var s = String(d).toLowerCase();
+    var total = 0;
+    var m = s.match(/([\d.]+)\s*d/); if (m) total += parseFloat(m[1]) * 24;
+    m = s.match(/([\d.]+)\s*h/); if (m) total += parseFloat(m[1]);
+    m = s.match(/([\d.]+)\s*m/); if (m) total += parseFloat(m[1]) / 60;
+    if (!total) { m = s.match(/^([\d.]+)$/); if (m) total = parseFloat(m[1]); }
+    return total;
+  }
+
+  function aggregateMethods(trades) {
+    var map = {};
+    trades.forEach(function (t) {
+      var key = t.method || 'Unknown';
+      if (!map[key]) map[key] = { method: key, count: 0, wins: 0, total_profit: 0, duration: 0 };
+      var g = map[key];
+      g.count++;
+      if (isWin(t)) g.wins++;
+      g.total_profit += Number(t.profit_pct) || 0;
+      g.duration += parseDurationHours(t.duration);
+    });
+    return Object.keys(map).map(function (k) {
+      var g = map[k];
+      return {
+        method: g.method,
+        count: g.count,
+        win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0,
+        avg_profit: g.count ? round(g.total_profit / g.count, 2) : 0,
+        total_profit: round(g.total_profit, 2),
+        avg_duration_hours: g.count ? round(g.duration / g.count, 1) : 0
+      };
+    }).sort(function (a, b) { return b.count - a.count; });
+  }
+
+  function aggregateMonthly(trades) {
+    var map = {};
+    trades.forEach(function (t) {
+      var month = String(t.date || '').slice(0, 7) || '—';
+      if (!map[month]) map[month] = { month: month, count: 0, wins: 0, total_profit: 0 };
+      var g = map[month];
+      g.count++;
+      if (isWin(t)) g.wins++;
+      g.total_profit += Number(t.profit_pct) || 0;
+    });
+    return Object.keys(map).sort().reverse().map(function (k) {
+      var g = map[k];
+      return {
+        month: g.month,
+        count: g.count,
+        win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0,
+        total_profit: round(g.total_profit, 2)
+      };
+    });
+  }
+
+  function aggregateSymbols(trades) {
+    var map = {};
+    trades.forEach(function (t) {
+      var sym = t.base_symbol || baseSymbol(t.symbol);
+      if (!map[sym]) map[sym] = { symbol: sym, total: 0, wins: 0, losses: 0, total_profit: 0, last_trade: '' };
+      var g = map[sym];
+      g.total++;
+      if (isWin(t)) g.wins++; else g.losses++;
+      g.total_profit += Number(t.profit_pct) || 0;
+      if (!g.last_trade || String(t.date) > g.last_trade) g.last_trade = t.date;
+    });
+    return Object.keys(map).map(function (k) {
+      var g = map[k];
+      return {
+        symbol: g.symbol,
+        total: g.total,
+        wins: g.wins,
+        losses: g.losses,
+        win_rate: g.total ? round((g.wins / g.total) * 100, 1) : 0,
+        avg_profit: g.total ? round(g.total_profit / g.total, 2) : 0,
+        total_profit: round(g.total_profit, 2),
+        last_trade: g.last_trade
+      };
+    }).sort(function (a, b) { return b.total - a.total; });
+  }
+
+  function isWin(t) {
+    var o = String(t.outcome || '').toLowerCase();
+    if (o === 'win') return true;
+    if (o === 'loss') return false;
+    return String(t.status || '').toUpperCase() === 'TP_HIT';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Formatting                                                          */
+  /* ------------------------------------------------------------------ */
+  function isNil(v) { return v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v)); }
+
+  function fmtMoney(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
+    return num.toFixed(dec == null ? 2 : dec);
+  }
+
+  function fmtNum(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
+    try {
+      return num.toLocaleString(undefined, {
+        minimumFractionDigits: dec == null ? 0 : dec,
+        maximumFractionDigits: dec == null ? 2 : dec
+      });
+    } catch (e) {
+      return num.toFixed(dec == null ? 0 : dec);
+    }
+  }
+
+  function fmtPct(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
+    return num.toFixed(dec == null ? 1 : dec) + '%';
+  }
+
+  function fmtDate(s) {
+    if (isNil(s)) return '–';
+    var d = new Date(String(s).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return String(s);
+    return d.toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: '2-digit',
+      hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function esc(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function pnlClass(v) {
+    var n = Number(v);
+    if (isNil(v) || isNaN(n)) return '';
+    return n >= 0 ? 'text-green' : 'text-red';
+  }
+
+  function holdingAge(dateStr) {
+    if (!dateStr) return '–';
+    var start = new Date(String(dateStr).replace(' ', 'T'));
+    if (isNaN(start.getTime())) return '–';
+    var ms = Date.now() - start.getTime();
+    if (ms < 0) ms = 0;
+    var mins = Math.floor(ms / 60000);
+    var hours = Math.floor(mins / 60);
+    var days = Math.floor(hours / 24);
+    if (days > 0) return days + 'd ' + (hours % 24) + 'h';
+    if (hours > 0) return hours + 'h ' + (mins % 60) + 'm';
+    return mins + 'm';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Badges                                                              */
+  /* ------------------------------------------------------------------ */
+  function badgeForOutcome(outcome) {
+    if (!outcome) return '<span class="badge badge-ignored">–</span>';
+    var o = String(outcome).toLowerCase();
+    if (o === 'win') return '<span class="badge badge-win">Win</span>';
+    if (o === 'loss') return '<span class="badge badge-loss">Loss</span>';
+    if (o === 'open') return '<span class="badge badge-pending">Open</span>';
+    return '<span class="badge badge-ignored">' + esc(outcome) + '</span>';
+  }
+
+  function badgeForStatus(status) {
+    if (!status) return '<span class="badge badge-ignored">–</span>';
+    var s = String(status).toUpperCase();
+    if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
+    if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
+    if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
+    if (s === 'MANUAL_CANCEL') return '<span class="badge badge-loss">Manual Cancel</span>';
+    if (s === 'IGNORED_FUTURES') return '<span class="badge badge-ignored">Ignored</span>';
+    if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
+    return '<span class="badge badge-ignored">' + esc(status) + '</span>';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Rendering                                                           */
+  /* ------------------------------------------------------------------ */
+  function renderNavbar(activePage) {
+    var pages = [
+      { href: 'index.html', label: 'Dashboard' },
+      { href: 'trades.html', label: 'Trades' },
+      { href: 'open-trades.html', label: 'Open Trades' },
+      { href: 'signals.html', label: 'Signals' },
+      { href: 'performance.html', label: 'Performance' },
+      { href: 'symbols.html', label: 'Symbols' },
+      { href: 'blacklist.html', label: 'Blacklist' },
+      { href: 'shadow.html', label: 'Shadow Trades' }
+    ];
+    var links = pages.map(function (p) {
+      var active = activePage === p.href ? 'active' : '';
+      return '<a href="./' + p.href + '" class="' + active + '">' + esc(p.label) + '</a>';
+    }).join('');
+    return '<nav class="navbar"><div class="container"><div class="navbar-inner">' +
+      '<div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
+      '<div class="nav-links">' + links + '</div>' +
+      '<span id="live-badge" class="live-badge connecting" data-live-badge><span class="status-dot"></span>CONNECTING</span>' +
+      '</div></div></nav>';
+  }
+
+  function renderKpis(kpis) {
+    return kpis.map(function (k) {
+      return '<div class="kpi-card">' +
+        '<div class="kpi-label">' + esc(k.label) + '</div>' +
+        '<div class="kpi-value ' + (k.color || '') + '">' + (k.html != null ? k.html : esc(k.value)) + '</div>' +
+        '<div class="kpi-sub">' + (k.subHtml != null ? k.subHtml : esc(k.sub || '')) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function buildTable(opts) {
+    var rows = opts.rows || [];
+    if (rows.length === 0) {
+      return '<div class="empty">' + esc(opts.emptyMsg || 'No records found.') + '</div>';
+    }
+    var thead = (opts.columns || []).map(function (c) {
+      return '<th class="' + (c.className || '') + '">' + esc(c.label) + '</th>';
+    }).join('');
+    var tbody = rows.map(function (r) {
+      return '<tr' + (opts.rowAttrs ? ' ' + opts.rowAttrs(r) : '') + '>' + opts.rowRenderer(r) + '</tr>';
+    }).join('');
+    return '<table><thead><tr>' + thead + '</tr></thead><tbody>' + tbody + '</tbody></table>';
+  }
+
+  // Alias requested by the dashboard contract.
+  function renderTable(opts) { return buildTable(opts); }
+
+  /* ------------------------------------------------------------------ */
+  /* Live stream                                                         */
+  /* ------------------------------------------------------------------ */
+  function connectSSE(onEvent) {
+    if (typeof EventSource === 'undefined') return null;
+    var es = new EventSource(LIVE_API_BASE_URL + '/api/stream');
+    var names = ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'];
+    names.forEach(function (name) {
+      es.addEventListener(name, function (e) {
+        var data = {};
+        try { data = JSON.parse(e.data); } catch (err) { data = { message: e.data }; }
+        try { onEvent(name, data); } catch (err) { /* keep stream alive */ }
+      });
+    });
+    es.onopen = function () { setDataSource('live', ''); };
+    es.onerror = function () { /* browser auto-reconnects */ };
+    return es;
+  }
+
+  function toggleLogs() {
+    window.logsPaused = !window.logsPaused;
+    var btn = document.getElementById('log-pause-btn');
+    if (btn) btn.textContent = window.logsPaused ? 'Resume' : 'Pause';
+    return window.logsPaused;
+  }
+
+  function clearLogs() {
+    var el = document.getElementById('live-log-console');
+    if (el) el.innerHTML = '<div class="terminal-muted">[System] Log console cleared.</div>';
+    if (window.logBuffer) window.logBuffer.length = 0;
+  }
+
+  function switchTab(tab) {
+    ['signals', 'funnel', 'logs'].forEach(function (t) {
+      var panel = document.getElementById('tab-' + t);
+      var btn = document.getElementById('tab-btn-' + t);
+      if (panel) panel.classList.add('hidden');
+      if (btn) btn.className = 'tab-btn';
+    });
+    var panel = document.getElementById('tab-' + tab);
+    var btn = document.getElementById('tab-btn-' + tab);
+    if (panel) panel.classList.remove('hidden');
+    if (btn) btn.className = 'tab-btn active';
+  }
+
+  function toggleReason(tr) {
+    var next = tr && tr.nextElementSibling;
+    if (next && next.classList.contains('reason-row')) next.classList.toggle('hidden');
+  }
+
+  function appendTerminalLine(container, data, paused) {
+    if (!container) return;
+    var level = String(data.level || 'INFO').toUpperCase();
+    var line = document.createElement('div');
+    line.className = 'terminal-line ' + (level === 'ERROR' ? 'lvl-error' : (level === 'WARNING' || level === 'WARN' ? 'lvl-warn' : 'lvl-info'));
+    var ts = data.timestamp || new Date().toLocaleTimeString();
+    line.textContent = '[' + ts + '] [' + level + '] [' + (data.component || 'ENGINE') + ']' +
+      (data.symbol ? ' (' + data.symbol + ')' : '') + ' ' + (data.message || '');
+    var seed = container.querySelector('.terminal-muted');
+    if (seed) seed.remove();
+    container.appendChild(line);
+    if (!paused) container.scrollTop = container.scrollHeight;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Export to window                                                    */
+  /* ------------------------------------------------------------------ */
+  var api = {
+    BASE: BASE,
+    LIVE_API_BASE_URL: LIVE_API_BASE_URL,
+    get liveBase() { return readLiveBase(); },
+    fetchLive: fetchLive,
+    fetchSnapshot: fetchSnapshot,
+    fetchJson: fetchJson,
+    setDataSource: setDataSource,
+    initLiveStatus: initLiveStatus,
+    normalizeTrade: normalizeTrade,
+    aggregateMethods: aggregateMethods,
+    aggregateMonthly: aggregateMonthly,
+    aggregateSymbols: aggregateSymbols,
+    parseDurationHours: parseDurationHours,
+    fmtMoney: fmtMoney,
+    fmtNum: fmtNum,
+    fmtPct: fmtPct,
+    fmtDate: fmtDate,
+    esc: esc,
+    pnlClass: pnlClass,
+    holdingAge: holdingAge,
+    badgeForOutcome: badgeForOutcome,
+    badgeForStatus: badgeForStatus,
+    renderNavbar: renderNavbar,
+    renderKpis: renderKpis,
+    buildTable: buildTable,
+    renderTable: renderTable,
+    connectSSE: connectSSE,
+    appendTerminalLine: appendTerminalLine,
+    toggleLogs: toggleLogs,
+    clearLogs: clearLogs,
+    switchTab: switchTab,
+    toggleReason: toggleReason,
+    logsPaused: false
   };
-  return es;
-}
+
+  Object.keys(api).forEach(function (key) {
+    try { window[key] = api[key]; } catch (e) { /* ignore */ }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLiveStatus);
+  } else {
+    initLiveStatus();
+  }
+})();

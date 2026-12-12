@@ -3,39 +3,56 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
 <title>Blacklist – ML Signal Validator</title>
-<link rel="stylesheet" href="static/css/style.css">
+<link rel="stylesheet" href="./static/css/style.css?v=2">
 </head>
 <body>
 <div id="navbar"></div>
 <div class="container page">
-  <h1>Blacklist</h1>
-  <p class="subtitle">Symbols blocked from trading by the signal validator.</p>
+  <div class="page-head">
+    <div>
+      <h1>Blacklist</h1>
+      <p class="subtitle">Symbols blocked from trading by the signal validator.</p>
+    </div>
+  </div>
+
   <div class="card">
+    <div class="card-header">
+      <h2 id="blacklist-heading">Blocked Coins</h2>
+    </div>
     <div class="card-body">
-      <div class="table-wrap" id="blacklist-table"></div>
+      <div class="table-wrap" id="blacklist-table"><div class="empty">Loading blacklist…</div></div>
     </div>
   </div>
 </div>
 
-<script src="static/js/app.js"></script>
+<script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
   document.getElementById('navbar').innerHTML = renderNavbar('blacklist.html');
-  const rows = await fetchJson('blacklist.json');
-
-  document.getElementById('blacklist-table').innerHTML = buildTable({
-    columns: [
-      { label: 'Symbol' }, { label: 'Reason' }, { label: 'Source' }, { label: 'Added At' },
-    ],
-    rows,
-    rowRenderer: (r) => `
-      <td>${esc(r.symbol)}</td>
-      <td>${esc(r.reason)}</td>
-      <td>${esc(r.source)}</td>
-      <td>${esc(r.added_at)}</td>
-    `,
-  });
+  try {
+    const rows = await fetchSnapshot('blacklist.json').catch(() => []);
+    const items = Array.isArray(rows) ? rows : (rows.rows || []);
+    document.getElementById('blacklist-heading').textContent = 'Blocked Coins (' + items.length + ')';
+    document.getElementById('blacklist-table').innerHTML = buildTable({
+      columns: [
+        { label: '#', className: 'text-center' }, { label: 'Symbol' },
+        { label: 'Reason' }, { label: 'Source' }, { label: 'Added At' },
+      ],
+      rows: items,
+      rowRenderer: (r, idx) => `
+        <td class="text-center muted">${idx + 1}</td>
+        <td class="font-medium text-red">${esc(r.symbol)}</td>
+        <td>${esc(r.reason)}</td>
+        <td>${esc(r.source)}</td>
+        <td>${esc(fmtDate(r.added_at))}</td>
+      `,
+      emptyMsg: 'No coins on the blacklist.',
+    });
+  } catch (e) {
+    document.getElementById('blacklist-table').innerHTML = '<div class="empty">Failed to load blacklist: ' + esc(e.message) + '</div>';
+  }
 })();
 </script>
 </body>

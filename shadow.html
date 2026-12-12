@@ -3,48 +3,67 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
 <title>Shadow Trades – ML Signal Validator</title>
-<link rel="stylesheet" href="static/css/style.css">
+<link rel="stylesheet" href="./static/css/style.css?v=2">
 </head>
 <body>
 <div id="navbar"></div>
 <div class="container page">
-  <h1>Shadow Trades</h1>
-  <p class="subtitle">Shadow-mode trades evaluated by the pipeline but not executed live.</p>
+  <div class="page-head">
+    <div>
+      <h1>Shadow Trades</h1>
+      <p class="subtitle">Shadow/simulation trades evaluated by the pipeline but not executed live.</p>
+    </div>
+  </div>
+
   <div class="card">
+    <div class="card-header">
+      <h2 id="shadow-heading">Shadow Trade List</h2>
+    </div>
     <div class="card-body">
-      <div class="table-wrap" id="shadow-table"></div>
+      <div class="table-wrap" id="shadow-table"><div class="empty">Loading shadow trades…</div></div>
     </div>
   </div>
 </div>
 
-<script src="static/js/app.js"></script>
+<script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
   document.getElementById('navbar').innerHTML = renderNavbar('shadow.html');
-  const rows = await fetchJson('shadow_trades.json');
-
-  document.getElementById('shadow-table').innerHTML = buildTable({
-    columns: [
-      { label: 'ID' }, { label: 'Date' }, { label: 'Symbol' }, { label: 'Gate' },
-      { label: 'Entry' }, { label: 'TP' }, { label: 'SL' }, { label: 'Profit' },
-      { label: 'Duration' }, { label: 'Status' }, { label: 'Pipeline' },
-    ],
-    rows,
-    rowRenderer: (r) => `
-      <td>${esc(r.id)}</td>
-      <td>${esc(r.date)}</td>
-      <td>${esc(r.symbol)}</td>
-      <td>${esc(r.gate || '–')}</td>
-      <td class="num">${fmtMoney(r.entry_price)}</td>
-      <td class="num">${fmtMoney(r.tp1_price)}</td>
-      <td class="num">${fmtMoney(r.sl_price)}</td>
-      <td class="num ${r.profit_pct >= 0 ? 'text-green' : 'text-red'}">${fmtMoney(r.profit_pct)}%</td>
-      <td>${esc(r.duration)}</td>
-      <td>${badgeForStatus(r.status)}</td>
-      <td>${esc(r.pipeline_status || '–')}</td>
-    `,
-  });
+  try {
+    const rows = await fetchJson('shadow_trades.json');
+    document.getElementById('shadow-heading').textContent = 'Shadow Trade List (' + (rows.length || 0) + ')';
+    document.getElementById('shadow-table').innerHTML = buildTable({
+      columns: [
+        { label: 'Date' }, { label: 'Symbol' }, { label: 'Gate' },
+        { label: 'Entry', className: 'text-right' }, { label: 'Exit', className: 'text-right' },
+        { label: 'P/L %', className: 'text-right' }, { label: 'Status', className: 'text-center' },
+        { label: 'Pipeline', className: 'text-center' },
+      ],
+      rows: rows || [],
+      rowRenderer: (r) => {
+        const status = String(r.status || '').toUpperCase();
+        let badgeClass = 'badge-ignored';
+        if (status === 'SL_HIT') badgeClass = 'badge-sl';
+        else if (status === 'TP_HIT') badgeClass = 'badge-tp';
+        else if (status === 'CLOSED') badgeClass = 'badge-win';
+        return `
+          <td>${esc(fmtDate(r.date))}</td>
+          <td class="font-medium">${esc(r.symbol)}</td>
+          <td>${esc(r.gate || '–')}</td>
+          <td class="num">${fmtMoney(r.entry_price, 6)}</td>
+          <td class="num">${fmtMoney(r.exit_price, 6)}</td>
+          <td class="num ${pnlClass(r.profit_pct)}">${r.profit_pct == null ? '–' : fmtMoney(r.profit_pct) + '%'}</td>
+          <td class="text-center"><span class="badge ${badgeClass}">${esc(r.status || '–')}</span></td>
+          <td class="text-center muted">${esc(r.pipeline_status || '–')}</td>
+        `;
+      },
+      emptyMsg: 'No shadow trades.',
+    });
+  } catch (e) {
+    document.getElementById('shadow-table').innerHTML = '<div class="empty">Failed to load shadow trades: ' + esc(e.message) + '</div>';
+  }
 })();
 </script>
 </body>
