@@ -33,10 +33,14 @@
 <script src="./static/js/app.js?v=2"></script>
 <script>
 function renderOpenRows(rows) {
+  const pnlColor = v => (v == null || v === 0 ? 'muted' : (v > 0 ? 'text-green' : 'text-red'));
   const withMark = rows.map(t => {
     const entry = Number(t.entry_price) || 0;
-    const mark = t.mark_price != null ? Number(t.mark_price) : entry;
-    const pnl = t.unrealized_pnl_pct != null ? Number(t.unrealized_pnl_pct) : (entry ? ((mark - entry) / entry) * 100 : null);
+    const rawMark = t.mark_price != null ? t.mark_price : t.current_price;
+    const mark = rawMark != null ? Number(rawMark) : null;
+    const pnl = t.unrealized_pnl_pct != null
+      ? Number(t.unrealized_pnl_pct)
+      : (mark != null && entry > 0 ? ((mark - entry) / entry) * 100 : null);
     return Object.assign({}, t, { _mark: mark, _pnl: pnl });
   });
 
@@ -44,11 +48,11 @@ function renderOpenRows(rows) {
   const valid = withMark.filter(t => t._pnl != null);
   const avgPnl = valid.length ? valid.reduce((s, t) => s + t._pnl, 0) / valid.length : null;
   const avgConf = total ? withMark.reduce((s, t) => s + (Number(t.confidence) || 0), 0) / total : null;
-  const winners = valid.filter(t => t._pnl >= 0).length;
+  const winners = valid.filter(t => t._pnl > 0).length;
 
   document.getElementById('open-kpis').innerHTML = renderKpis([
     { label: 'Open Positions', value: fmtNum(total), color: 'text-amber', sub: 'not yet closed' },
-    { label: 'Avg Unrealized', value: avgPnl == null ? '—' : fmtPct(avgPnl, 2), color: avgPnl != null && avgPnl >= 0 ? 'text-green' : 'text-red', sub: winners + ' / ' + valid.length + ' in profit' },
+    { label: 'Avg Unrealized', value: avgPnl == null ? '—' : fmtPct(avgPnl, 2), color: pnlColor(avgPnl), sub: winners + ' / ' + valid.length + ' in profit' },
     { label: 'Avg Confidence', value: avgConf == null ? '—' : fmtPct(avgConf, 0), color: 'text-indigo', sub: 'AI confidence' },
   ]);
 
@@ -67,8 +71,8 @@ function renderOpenRows(rows) {
       <tr class="clickable" onclick="toggleReason(this)">
         <td class="font-medium">${esc(t.symbol)}</td>
         <td class="num">${fmtMoney(t.entry_price, 4)}</td>
-        <td class="num">${fmtMoney(t._mark, 4)}</td>
-        <td class="num ${pnlClass(t._pnl)}">${t._pnl == null ? '–' : fmtPct(t._pnl, 2)}</td>
+        <td class="num">${t._mark == null ? '—' : fmtMoney(t._mark, 4)}</td>
+        <td class="num ${pnlColor(t._pnl)}">${t._pnl == null ? '—' : fmtPct(t._pnl, 2)}</td>
         <td>${esc(holdingAge(t.date || t.created_at))}</td>
         <td class="text-center"><span class="badge badge-ignored">${esc(gate)}</span></td>
         <td class="text-center">${esc(t.method || '–')}</td>

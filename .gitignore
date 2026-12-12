@@ -15,6 +15,7 @@ data/
 logs/
 *.log
 *.zip
+_site/
 
 # IDE
 .vscode/

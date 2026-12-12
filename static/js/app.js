@@ -12,6 +12,40 @@
 
   var DEFAULT_LIVE_API = 'https://coinbase-bot.fly.dev';
   var BASE = './static/data';
+  var API_TOKEN_KEY = 'msv_api_token';
+
+  /* Client-side API token (never hardcoded). Stored in localStorage only. */
+  var apiToken = null;
+
+  function loadApiToken() {
+    try {
+      apiToken = localStorage.getItem(API_TOKEN_KEY) || null;
+    } catch (e) { apiToken = null; }
+    // One-time URL hash bootstrap: #token=... → save to localStorage, strip from URL
+    try {
+      var qs = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      var hashToken = qs.get('token');
+      if (hashToken) {
+        try { localStorage.setItem(API_TOKEN_KEY, hashToken); } catch (e) { /* ignore */ }
+        apiToken = hashToken;
+        window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  loadApiToken();
+
+  /* Auth state: true once a 401/403 has been received – stop live retries/SSE. */
+  var authRequired = false;
+  var healthIntervalId = null;
+  var sseSource = null;
+
+  function setAuthRequired() {
+    authRequired = true;
+    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
+    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
+    setDataSource('auth_required', '');
+  }
 
   function readLiveBase() {
     try {
@@ -41,25 +75,41 @@
     var badges = document.querySelectorAll('[data-live-badge], #live-badge');
     for (var i = 0; i < badges.length; i++) {
       var el = badges[i];
-      el.classList.remove('live', 'offline', 'connecting');
-      el.classList.add(state === 'live' ? 'live' : (state === 'snapshot' ? 'offline' : 'connecting'));
-      var label = state === 'live' ? 'LIVE' : (state === 'snapshot' ? 'SNAPSHOT' : 'CONNECTING');
+      el.classList.remove('live', 'offline', 'connecting', 'locked', 'autherror');
+      var isLive = state === 'live';
+      var isSnapshot = state === 'snapshot' || state === 'snapshot_locked';
+      var isConnecting = state === 'connecting';
+      var isAuthError = state === 'auth_required';
+      el.classList.add(isLive ? 'live' : (isSnapshot ? 'offline' : (isConnecting ? 'connecting' : (isAuthError ? 'autherror' : 'locked'))));
+      var label = state === 'live' ? 'LIVE' : (state === 'snapshot_locked' ? 'SNAPSHOT (🔒)' : (state === 'auth_required' ? 'AUTH REQUIRED (🔒)' : (state === 'snapshot' ? 'SNAPSHOT' : 'CONNECTING')));
       el.innerHTML = '<span class="status-dot"></span>' + label +
         (detail ? ' <span class="live-detail">' + esc(detail) + '</span>' : '');
       el.setAttribute('title', state === 'live'
         ? 'Streaming from ' + LIVE_API_BASE_URL
-        : (state === 'snapshot' ? 'Live API unavailable – using exported snapshot' : 'Checking live API…'));
+        : (state === 'snapshot_locked' ? 'No API token set – using exported snapshots. Click badge to set token.'
+        : (state === 'auth_required' ? 'Invalid or missing API token – using exported snapshots. Click badge to set token.'
+        : (state === 'snapshot' ? 'Live API unavailable – using exported snapshot' : 'Checking live API…'))));
     }
   }
 
   function initLiveStatus() {
+    setupBadgeClick();
+    if (!apiToken) {
+      setDataSource('snapshot_locked', '');
+      return;
+    }
     setDataSource('connecting', '');
     refreshHealth();
-    setInterval(refreshHealth, 30000);
+    healthIntervalId = setInterval(refreshHealth, 30000);
   }
 
   function refreshHealth() {
+    if (!apiToken) {
+      setDataSource('snapshot_locked', '');
+      return;
+    }
     fetchLive('health', 3500).then(function (h) {
+      if (authRequired) return;
       setDataSource('live', h && h.commit ? h.commit : '');
       var detail = document.getElementById('health-metrics');
       if (detail && h) {
@@ -71,6 +121,7 @@
           '<span class="pill ' + (regime === 'NORMAL' ? 'pill-green' : 'pill-red') + '">BTC ' + esc(regime) + '</span>';
       }
     }).catch(function () {
+      if (authRequired) return;
       setDataSource('snapshot', '');
     });
   }
@@ -86,11 +137,19 @@
   }
 
   function fetchLive(path, timeoutMs) {
+    if (!apiToken) {
+      return Promise.reject(new Error('No API token configured'));
+    }
     var t = timeoutSignal(timeoutMs || 4000);
     var url = LIVE_API_BASE_URL + '/api/' + String(path).replace(/^\/+/, '');
-    return fetch(url, { signal: t.signal, cache: 'no-store' })
+    var headers = { 'Authorization': 'Bearer ' + apiToken };
+    return fetch(url, { signal: t.signal, cache: 'no-store', headers: headers })
       .then(function (res) {
         t.clear();
+        if (res.status === 401 || res.status === 403) {
+          setAuthRequired();
+          throw new Error('Live API auth required ' + res.status);
+        }
         if (!res.ok) throw new Error('Live API ' + res.status);
         return res.json();
       })
@@ -112,13 +171,20 @@
   function fetchJson(name) {
     return fetchLiveMapped(name)
       .then(function (data) {
+        if (authRequired) return data;
         setDataSource('live', '');
         return data;
       })
       .catch(function (err) {
         if (window.console) console.warn('Live data for ' + name + ' failed (' + err.message + '), using snapshot.');
         return fetchSnapshot(name).then(function (data) {
-          setDataSource('snapshot', '');
+          if (authRequired) {
+            setDataSource('auth_required', '');
+          } else if (!apiToken) {
+            setDataSource('snapshot_locked', '');
+          } else {
+            setDataSource('snapshot', '');
+          }
           return data;
         });
       });
@@ -141,7 +207,8 @@
             avg_profit: avg,
             total_profit: r.total_pnl != null ? Number(r.total_pnl) : round(avg * total, 2),
             open_positions: o.open_positions || 0,
-            open_unrealized_pnl: o.open_unrealized_pnl,
+            open_unrealized_pnl: o.open_unrealized_pnl != null ? o.open_unrealized_pnl : o.avg_unrealized_pnl,
+            avg_unrealized_pnl: o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl,
             signals_per_cycle: o.signals_per_cycle,
             manual_cancel: o.manual_cancel
           };
@@ -508,7 +575,10 @@
   /* ------------------------------------------------------------------ */
   function connectSSE(onEvent) {
     if (typeof EventSource === 'undefined') return null;
-    var es = new EventSource(LIVE_API_BASE_URL + '/api/stream');
+    if (!apiToken) return null; // no token → no live SSE
+    var url = LIVE_API_BASE_URL + '/api/stream?token=' + encodeURIComponent(apiToken);
+    var es = new EventSource(url);
+    sseSource = es;
     var names = ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'];
     names.forEach(function (name) {
       es.addEventListener(name, function (e) {
@@ -517,9 +587,40 @@
         try { onEvent(name, data); } catch (err) { /* keep stream alive */ }
       });
     });
-    es.onopen = function () { setDataSource('live', ''); };
-    es.onerror = function () { /* browser auto-reconnects */ };
+    es.onopen = function () { if (!authRequired) setDataSource('live', ''); };
+    es.onerror = function () {
+      if (authRequired) { try { es.close(); } catch (e) {} sseSource = null; }
+    };
     return es;
+  }
+
+  function setupBadgeClick() {
+    var badges = document.querySelectorAll('[data-live-badge], #live-badge');
+    for (var i = 0; i < badges.length; i++) {
+      (function (el) {
+        el.addEventListener('click', function () {
+          var current = localStorage.getItem(API_TOKEN_KEY) || null;
+          var msg = current
+            ? 'A token is already set. Enter a new token, or leave blank to clear it:'
+            : 'No API token set. Enter a token to unlock live telemetry, or leave blank to stay on snapshots:';
+          var newToken = prompt(msg);
+          if (newToken === null) return; // user cancelled
+          newToken = newToken.trim();
+          try {
+            if (newToken) {
+              localStorage.setItem(API_TOKEN_KEY, newToken);
+              apiToken = newToken;
+              authRequired = false;
+            } else {
+              localStorage.removeItem(API_TOKEN_KEY);
+              apiToken = null;
+              authRequired = false;
+            }
+          } catch (e) { /* ignore storage errors */ }
+          location.reload();
+        });
+      })(badges[i]);
+    }
   }
 
   function toggleLogs() {

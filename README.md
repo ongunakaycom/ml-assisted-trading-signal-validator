@@ -1,22 +1,17 @@
 # ML Signal Validator
 
-Real-time observability and signal-validation dashboard for the Coinbase pre-pump scanner, hosted on GitHub Pages. The dashboard connects to the live telemetry API on Fly.io for streaming KPIs, open/closed trades, Gate Funnel & near-miss inspection, AI validation reasoning, and live logs — with a transparent static fallback to exported JSON snapshots when the API is offline or unreachable.
-
-**[🌐 Live Site](https://ongunakaycom.github.io/ml-assisted-trading-signal-validator/)**
+Real-time observability and signal-validation dashboard for the Coinbase pre-pump scanner, hosted on Cloudflare Pages. The dashboard connects to the live telemetry API on Fly.io for streaming KPIs, open/closed trades, Gate Funnel & near-miss inspection, AI validation reasoning, and live logs — with a transparent static fallback to exported JSON snapshots when the API is offline or unreachable.
 
 > Dashboard, full trade history, open positions, signals, method performance, symbols, blacklist. Live-first data from `https://coinbase-bot.fly.dev`; falls back to `./static/data/*.json` snapshots.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ongunakaycom/ml-assisted-trading-signal-validator/ci.yml?label=CI)](https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/actions/workflows/ci.yml)
-[![GitHub Pages](https://img.shields.io/github/actions/workflow/status/ongunakaycom/ml-assisted-trading-signal-validator/pages.yml?label=Pages)](https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/actions/workflows/pages.yml)
 [![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-07405E?logo=sqlite&logoColor=white)](https://sqlite.org/)
-[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-222222?logo=GitHub&logoColor=white)](https://pages.github.com/)
+[![Cloudflare Pages](https://img.shields.io/badge/Cloudflare%20Pages-F38020?logo=cloudflarepages&logoColor=white)](https://pages.cloudflare.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/ongunakaycom/ml-assisted-trading-signal-validator?sort=semver)](https://github.com/ongunakaycom/ongunakaycom/ml-assisted-trading-signal-validator/releases)
 
 ---
 
@@ -36,8 +31,8 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 
 ## Live Architecture
 
-### Production (GitHub Pages)
-The root `*.html` files are static and served by GitHub Pages under the subpath `https://ongunakaycom.github.io/ml-assisted-trading-signal-validator/`. All asset paths are relative (`./static/css/style.css?v=2`, `./static/js/app.js?v=2`, `./static/data/*.json`) so the site works both at the root and under the Pages subpath.
+### Production (Cloudflare Pages)
+The root `*.html` files are static and served at domain root (`/`) on Cloudflare Pages. All asset paths are relative (`./static/css/style.css?v=2`, `./static/js/app.js?v=2`, `./static/data/*.json`) so the site works cleanly at `/`.
 
 - **`static/js/app.js`** — single IIFE exposing every helper on `window` (`fetchJson`, `fmtPct`, `fmtNum`, `fmtDate`, `renderTable`, `badgeForStatus`, `connectSSE`, `fetchLive`, `initLiveStatus`, …). Backward-compatible with existing inline scripts.
 - **Data strategy: live-first + snapshot fallback.** `fetchJson(name)` first tries the live telemetry API (`https://coinbase-bot.fly.dev/api/…`); on CORS/network failure it transparently falls back to `./static/data/*.json`. SSE (`/api/stream`) is connected via `EventSource`; if the stream is blocked (e.g. CORS from a non-allowlisted origin) the console/log feed degrades gracefully to the snapshot.
@@ -72,12 +67,13 @@ python scripts/export_data.py
 
 ## Deployment
 
-GitHub Pages (static hosting), deployed exclusively from `main` via **GitHub Actions Pages** (`.github/workflows/pages.yml`). Pushes to `main` trigger the workflow, which stages the root HTML files, `static/`, and `README.md` into `_site` and deploys with `actions/upload-pages-artifact` + `actions/deploy-pages`.
+Deployed to **Cloudflare Pages** using the cross-platform staging script and Wrangler CLI:
 
-- **Pages source:** GitHub Actions workflow (not a `gh-pages` branch). There is a single `main` branch.
-- **Custom domain / subpath:** the site serves under `ml-assisted-trading-signal-validator/`; all relative asset/data paths are Pages-subpath safe.
+```powershell
+python scripts/build_pages.py
+npx wrangler pages deploy _site
+```
+
+- `scripts/build_pages.py` creates `_site/` with only the public HTML pages, `static/`, `_headers`, and `robots.txt` (excluding `data/*.db`, `.env`, `*.py`, `*.log`, and `templates/`).
+- `_headers` enforces `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow, noarchive`.
 - **CI** (`.github/workflows/ci.yml`) runs `compileall` and `pytest` on pushes and PRs to `main`.
-
----
-
-**👤 Author:** [Ongun Akay](https://ongunakay.com)

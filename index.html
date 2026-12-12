@@ -66,7 +66,7 @@
     const losses = Number(overall.losses || 0);
     const winRate = overall.win_rate != null ? Number(overall.win_rate) : (total ? (wins / total) * 100 : 0);
     const openCount = overall.open_positions != null ? overall.open_positions : (openTrades || []).length;
-    const unrealized = overall.open_unrealized_pnl;
+    const unrealized = overall.avg_unrealized_pnl != null ? overall.avg_unrealized_pnl : overall.open_unrealized_pnl;
     const unrealizedText = unrealized == null ? '—' : fmtPct(unrealized, 2);
     const cancel = overall.manual_cancel || {};
 
