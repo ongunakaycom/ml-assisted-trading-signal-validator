@@ -5,8 +5,9 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
   pages: write
+  id-token: write
 
 concurrency:
   group: "pages"
@@ -25,9 +26,7 @@ jobs:
           mkdir -p _site
           cp -r .nojekyll index.html trades.html open-trades.html signals.html \
             symbols.html blacklist.html shadow.html performance.html static README.md _site/
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+      - uses: actions/upload-pages-artifact@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: _site
-          keep_files: false
+          path: _site
+      - uses: actions/deploy-pages@v4
