@@ -35,7 +35,12 @@
 <script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
-  document.getElementById('navbar').innerHTML = renderNavbar('performance.html');
+  if (!api.isAuthenticated()) {
+    document.getElementById('navbar').innerHTML = api.renderNavbar('performance.html');
+    api.showAuthGate(true);
+    return;
+  }
+  document.getElementById('navbar').innerHTML = api.renderNavbar('performance.html');
   try {
     const [methods, monthly] = await Promise.all([
       fetchJson('methods.json'),

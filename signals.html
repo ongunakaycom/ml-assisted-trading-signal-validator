@@ -91,7 +91,12 @@
 window.logBuffer = [];
 
 (async () => {
-  document.getElementById('navbar').innerHTML = renderNavbar('signals.html');
+  if (!api.isAuthenticated()) {
+    document.getElementById('navbar').innerHTML = api.renderNavbar('signals.html');
+    api.showAuthGate(true);
+    return;
+  }
+  document.getElementById('navbar').innerHTML = api.renderNavbar('signals.html');
 
   // Load active signals
   try {

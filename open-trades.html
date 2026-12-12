@@ -91,7 +91,12 @@ function renderOpenRows(rows) {
 }
 
 (async () => {
-  document.getElementById('navbar').innerHTML = renderNavbar('open-trades.html');
+  if (!api.isAuthenticated()) {
+    document.getElementById('navbar').innerHTML = api.renderNavbar('open-trades.html');
+    api.showAuthGate(true);
+    return;
+  }
+  document.getElementById('navbar').innerHTML = api.renderNavbar('open-trades.html');
   try {
     const rows = await fetchJson('open_trades.json');
     renderOpenRows(rows || []);

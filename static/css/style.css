@@ -155,3 +155,40 @@ code { background: var(--gray-100); padding: 0.1rem 0.3rem; border-radius: 0.25r
 
 .section-gap { margin-top: 1.5rem; }
 .muted { color: var(--gray-500); font-size: 0.8rem; }
+
+/* Auth actions in navbar (sign-out button) */
+.auth-actions { display: flex; align-items: center; gap: 0.5rem; }
+
+/* Auth Gate overlay (full-screen, fixed) */
+.auth-gate {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--gray-50);
+}
+.auth-card {
+  background: #fff; border: 1px solid var(--gray-200);
+  border-radius: 1rem; padding: 2rem 2.5rem; max-width: 440px;
+  width: 92%; box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+}
+.auth-card h2 { margin: 0 0 0.4rem 0; font-size: 1.25rem; color: var(--gray-900); }
+.auth-card p.auth-sub { margin: 0 0 1rem 0; color: var(--gray-600); font-size: 0.9rem; }
+.auth-field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.5rem; }
+.auth-field label { font-size: 0.85rem; font-weight: 600; color: var(--gray-700); }
+.auth-field input { width: 100%; padding: 0.6rem 0.8rem; border: 1px solid var(--gray-300); border-radius: 0.5rem; font-size: 0.9rem; }
+.auth-field input:focus { outline: none; border-color: var(--indigo-600); }
+.auth-error { display: none; color: var(--red-600); font-size: 0.8rem; margin-top: 0.4rem; }
+.auth-hint { margin-top: 0.8rem; font-size: 0.75rem; color: var(--gray-500); }
+.auth-hint code { color: var(--indigo-600); }
+
+/* Landing Page */
+.landing { max-width: 900px; margin: 0 auto; padding: 3rem 1rem 5rem; }
+.landing-hero { text-align: center; margin-bottom: 2.5rem; }
+.landing-hero h1 { font-size: 2rem; margin: 0 0 0.5rem 0; color: var(--gray-900); }
+.landing-hero p { color: var(--gray-600); font-size: 1rem; line-height: 1.6; margin: 0 0 1.5rem 0; }
+.landing-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 768px) { .landing-grid { grid-template-columns: repeat(2, 1fr); } }
+.landing-card { background: #fff; border: 1px solid var(--gray-200); border-radius: 1rem; padding: 1.5rem; }
+.landing-card h3 { margin: 0 0 0.75rem 0; font-size: 1.125rem; color: var(--gray-900); }
+.landing-card ul { margin: 0.5rem 0 0; padding-left: 1.25rem; color: var(--gray-600); }
+.landing-card ul li { margin-bottom: 0.4rem; font-size: 0.9rem; }
+.landing-signin { text-align: center; margin-top: 2rem; }

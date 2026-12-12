@@ -27,7 +27,12 @@
 <script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
-  document.getElementById('navbar').innerHTML = renderNavbar('symbols.html');
+  if (!api.isAuthenticated()) {
+    document.getElementById('navbar').innerHTML = api.renderNavbar('symbols.html');
+    api.showAuthGate(true);
+    return;
+  }
+  document.getElementById('navbar').innerHTML = api.renderNavbar('symbols.html');
   try {
     const rows = await fetchJson('symbols.json');
     document.getElementById('symbols-table').innerHTML = buildTable({

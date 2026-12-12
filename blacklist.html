@@ -30,7 +30,12 @@
 <script src="./static/js/app.js?v=2"></script>
 <script>
 (async () => {
-  document.getElementById('navbar').innerHTML = renderNavbar('blacklist.html');
+  if (!api.isAuthenticated()) {
+    document.getElementById('navbar').innerHTML = api.renderNavbar('blacklist.html');
+    api.showAuthGate(true);
+    return;
+  }
+  document.getElementById('navbar').innerHTML = api.renderNavbar('blacklist.html');
   try {
     const rows = await fetchSnapshot('blacklist.json').catch(() => []);
     const items = Array.isArray(rows) ? rows : (rows.rows || []);

@@ -42,9 +42,18 @@
 
   function setAuthRequired() {
     authRequired = true;
+    // Revoke the active session: clear token + stop SSE / health polling.
+    try { localStorage.removeItem(API_TOKEN_KEY); apiToken = null; } catch (e) {}
     if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
     if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
     setDataSource('auth_required', '');
+    // On admin pages (not the landing page), overlay the auth gate instead of
+    // silently falling back to snapshot data.
+    var path = window.location.pathname;
+    var isLanding = path === '/' || path.endsWith('index.html');
+    if (!isLanding) {
+      showAuthGate(null, true);
+    }
   }
 
   function readLiveBase() {
@@ -532,13 +541,18 @@
       { href: 'symbols.html', label: 'Symbols' },
       { href: 'blacklist.html', label: 'Blacklist' }
     ];
-    var links = pages.map(function (p) {
+    var authed = isAuthenticated();
+    var links = authed ? pages.map(function (p) {
       var active = activePage === p.href ? 'active' : '';
       return '<a href="./' + p.href + '" class="' + active + '">' + esc(p.label) + '</a>';
-    }).join('');
+    }).join('') : '';
+    var signOutHtml = authed
+      ? '<button id="btn-sign-out" class="btn" style="padding:0.4rem 0.9rem;font-size:0.8rem;">🔒 Sign Out</button>'
+      : '';
     return '<nav class="navbar"><div class="container"><div class="navbar-inner">' +
       '<div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
       '<div class="nav-links">' + links + '</div>' +
+      '<div class="auth-actions">' + signOutHtml + '</div>' +
       '<span id="live-badge" class="live-badge connecting" data-live-badge><span class="status-dot"></span>CONNECTING</span>' +
       '</div></div></nav>';
   }
@@ -669,6 +683,119 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Admin Auth Guard                                                   */
+  /* ------------------------------------------------------------------ */
+
+  var AUTH_GATE_ID = 'auth-gate-overlay';
+
+  function isAuthenticated() {
+    return !!apiToken && !authRequired;
+  }
+
+  // Fetch a live API path using a specific token (without mutating apiToken).
+  // Used to verify a user-supplied token before accepting it.
+  function fetchLiveWithToken(token, path, timeoutMs) {
+    var t = timeoutSignal(timeoutMs || 5000);
+    var url = LIVE_API_BASE_URL + '/api/' + String(path).replace(/^\/+/, '');
+    var headers = { 'Authorization': 'Bearer ' + token };
+    return fetch(url, { signal: t.signal, cache: 'no-store', headers: headers })
+      .then(function (res) {
+        t.clear();
+        if (res.status === 401 || res.status === 403) throw new Error('Auth failed ' + res.status);
+        if (!res.ok) throw new Error('Live API ' + res.status);
+        return res.json();
+      });
+  }
+
+  function verifyToken(token, onResult) {
+    if (!token) { onResult(false); return; }
+    fetchLiveWithToken(token, 'overview', 5000)
+      .then(function () { onResult(true); })
+      .catch(function () { onResult(false); });
+  }
+
+  function setAuthToken(token) {
+    try {
+      if (token) {
+        localStorage.setItem(API_TOKEN_KEY, token);
+        apiToken = token;
+        authRequired = false;
+      } else {
+        localStorage.removeItem(API_TOKEN_KEY);
+        apiToken = null;
+        authRequired = false;
+      }
+    } catch (e) { /* ignore storage errors */ }
+  }
+
+  function signOut() {
+    try { localStorage.removeItem(API_TOKEN_KEY); } catch (e) {}
+    apiToken = null;
+    authRequired = false;
+    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
+    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
+    location.replace('index.html');
+  }
+
+  function renderAuthGate(backToLanding) {
+    var backBtn = backToLanding
+      ? '<a href="./index.html" class="btn btn-muted" style="margin-left:0.5rem;">Back to Landing Page</a>'
+      : '';
+    return '' +
+    '<div id="' + AUTH_GATE_ID + '" class="auth-gate">' +
+    '  <div class="auth-card">' +
+    '    <h2>🔐 Admin Authentication Required</h2>' +
+    '    <p class="auth-sub">Enter your API token to unlock live telemetry and admin views.</p>' +
+    '    <form id="auth-signin-form">' +
+    '      <div class="auth-field">' +
+    '        <label for="auth-token-input">API Token</label>' +
+    '        <input type="password" id="auth-token-input" placeholder="Paste your admin token…" required>' +
+    '      </div>' +
+    '      <div style="display:flex;gap:0.5rem;margin-top:0.25rem;">' +
+    '        <button type="submit" id="auth-signin-btn" class="btn">Unlock Admin</button>' + backBtn +
+    '      </div>' +
+    '      <div id="auth-error" class="auth-error">Invalid token or API unreachable. Try again.</div>' +
+    '      <p class="auth-hint">Tip: bootstrap with <code>index.html#token=YOUR_TOKEN</code></p>' +
+    '    </form>' +
+    '  </div>' +
+    '</div>';
+  }
+
+  function showAuthGate(backToLanding) {
+    if (document.getElementById(AUTH_GATE_ID)) return;
+    document.body.insertAdjacentHTML('beforeend', renderAuthGate(backToLanding));
+    var form = document.getElementById('auth-signin-form');
+    var errorEl = document.getElementById('auth-error');
+    var btn = document.getElementById('auth-signin-btn');
+    var input = document.getElementById('auth-token-input');
+    if (form) {
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        var token = input ? input.value.trim() : '';
+        if (!token) return;
+        btn.disabled = true;
+        btn.textContent = 'Verifying…';
+        if (errorEl) errorEl.style.display = 'none';
+        verifyToken(token, function (ok) {
+          btn.disabled = false;
+          btn.textContent = 'Unlock Admin';
+          if (ok) {
+            setAuthToken(token);
+            location.reload();
+          } else {
+            if (errorEl) errorEl.style.display = 'block';
+          }
+        });
+      };
+    }
+  }
+
+  function hideAuthGate() {
+    var el = document.getElementById(AUTH_GATE_ID);
+    if (el) el.remove();
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Export to window                                                    */
   /* ------------------------------------------------------------------ */
   var api = {
@@ -680,6 +807,13 @@
     fetchJson: fetchJson,
     setDataSource: setDataSource,
     initLiveStatus: initLiveStatus,
+    isAuthenticated: isAuthenticated,
+    getAuthToken: function () { return apiToken; },
+    setAuthToken: setAuthToken,
+    signOut: signOut,
+    verifyToken: verifyToken,
+    showAuthGate: showAuthGate,
+    hideAuthGate: hideAuthGate,
     normalizeTrade: normalizeTrade,
     aggregateMethods: aggregateMethods,
     aggregateMonthly: aggregateMonthly,
@@ -710,6 +844,14 @@
   Object.keys(api).forEach(function (key) {
     try { window[key] = api[key]; } catch (e) { /* ignore */ }
   });
+
+  // Global sign-out handler (button is rendered dynamically by renderNavbar).
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'btn-sign-out') {
+      e.preventDefault();
+      signOut();
+    }
+  }, true);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initLiveStatus);
