@@ -1,4 +1,5 @@
-# Environment
+# Environment (Cloudflare Pages deploy secrets are set via GitHub
+# repository secrets, NOT via .env — never commit secrets here)
 .env
 .env.*
 *.key
