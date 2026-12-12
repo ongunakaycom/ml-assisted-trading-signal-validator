@@ -3,85 +3,89 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>Performance – ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=2">
+<title>Performance — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-<div class="container page">
-  <div class="page-head">
-    <div>
-      <h1>Performance</h1>
-      <p class="subtitle">Win rate and profit broken down by method and by month based on realized trades.</p>
-    </div>
-  </div>
+<div id="workspace-root"></div>
 
-  <div class="card">
-    <div class="card-header"><h2>By Method</h2></div>
-    <div class="card-body">
-      <div class="table-wrap" id="methods-table"><div class="empty">Loading method performance…</div></div>
-    </div>
-  </div>
-
-  <div class="card section-gap">
-    <div class="card-header"><h2>By Month</h2></div>
-    <div class="card-body">
-      <div class="table-wrap" id="monthly-table"><div class="empty">Loading monthly performance…</div></div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=2"></script>
+<script src="./static/js/app.js?v=4"></script>
 <script>
-(async () => {
-  if (!api.isAuthenticated()) {
-    document.getElementById('navbar').innerHTML = api.renderNavbar('performance.html');
-    api.showAuthGate(true);
-    return;
-  }
-  document.getElementById('navbar').innerHTML = api.renderNavbar('performance.html');
-  try {
-    const [methods, monthly] = await Promise.all([
-      fetchJson('methods.json'),
-      fetchJson('monthly.json'),
-    ]);
+(function () {
+  'use strict';
 
-    document.getElementById('methods-table').innerHTML = buildTable({
-      columns: [
-        { label: 'Method' }, { label: 'Trades', className: 'text-center' },
-        { label: 'Win Rate', className: 'text-center' }, { label: 'Avg Profit', className: 'text-right' },
-        { label: 'Total Profit', className: 'text-right' }, { label: 'Avg Duration (h)', className: 'text-center' },
-      ],
-      rows: methods || [],
-      rowRenderer: (r) => `
-        <td class="font-medium">${esc(r.method || '–')}</td>
-        <td class="text-center">${fmtNum(r.count)}</td>
-        <td class="text-center ${Number(r.win_rate) >= 80 ? 'text-green font-medium' : ''}">${fmtPct(r.win_rate)}</td>
-        <td class="num ${pnlClass(r.avg_profit)}">${fmtMoney(r.avg_profit)}%</td>
-        <td class="num ${pnlClass(r.total_profit)}">${fmtMoney(r.total_profit)}%</td>
-        <td class="text-center">${fmtMoney(r.avg_duration_hours, 1)}</td>
-      `,
-      emptyMsg: 'No method performance data.',
+  api.checkSession().then(function (user) {
+    if (!user) { location.replace('./login.html?next=performance.html'); return; }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('performance.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
     });
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.startHealth();
 
-    document.getElementById('monthly-table').innerHTML = buildTable({
-      columns: [
-        { label: 'Month' }, { label: 'Trades', className: 'text-center' },
-        { label: 'Win Rate', className: 'text-center' }, { label: 'Total Profit', className: 'text-right' },
-      ],
-      rows: monthly || [],
-      rowRenderer: (r) => `
-        <td class="font-medium">${esc(r.month)}</td>
-        <td class="text-center">${fmtNum(r.count)}</td>
-        <td class="text-center ${Number(r.win_rate) >= 80 ? 'text-green font-medium' : ''}">${fmtPct(r.win_rate)}</td>
-        <td class="num ${pnlClass(r.total_profit)}">${fmtMoney(r.total_profit)}%</td>
-      `,
-      emptyMsg: 'No monthly performance data.',
-    });
-  } catch (e) {
-    document.querySelector('.container').insertAdjacentHTML('beforeend', '<div class="empty">Failed to load performance data: ' + esc(e.message) + '</div>');
-  }
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
+
+    var main = document.getElementById('workspace-main');
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Performance</h1>' +
+    '    <p class="page-subtitle">Monthly trade performance aggregated from realized trades.</p>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="card">' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="monthly-table"><div class="empty">Loading performance data…</div></div>' +
+    '  </div>' +
+    '</div>';
+
+    (async function () {
+      try {
+        var rows = await api.fetchJson('monthly.json');
+        document.getElementById('monthly-table').innerHTML = api.buildTable({
+          columns: [
+            { label: 'Month' }, { label: 'Trades', className: 'text-center' },
+            { label: 'Win Rate', className: 'text-center' }, { label: 'Total Profit', className: 'text-right' },
+          ],
+          rows: rows || [],
+          rowRenderer: function (r) {
+            return '<td class="font-medium">' + esc(r.month) + '</td>' +
+              '<td class="text-center">' + api.fmtNum(r.count) + '</td>' +
+              '<td class="text-center ' + (Number(r.win_rate) >= 80 ? 'text-green' : '') + '">' + api.fmtPct(r.win_rate) + '</td>' +
+              '<td class="num ' + api.pnlClass(r.total_profit) + '">' + api.fmtMoney(r.total_profit) + '%</td>';
+          },
+          emptyMsg: 'No monthly performance data yet.',
+        });
+      } catch (e) {
+        document.getElementById('monthly-table').innerHTML = '<div class="empty">Failed to load performance data: ' + esc(e.message) + '</div>';
+      }
+    })();
+
+    function esc(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  });
 })();
 </script>
 </body>

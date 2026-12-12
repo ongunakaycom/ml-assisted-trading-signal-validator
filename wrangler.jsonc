@@ -1,5 +1,12 @@
 {
   "name": "msv-signal-validator",
   "compatibility_date": "2026-12-01",
-  "pages_build_output_dir": "_site"
+  "pages_build_output_dir": "_site",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "msv-auth-db",
+      "database_id": ""
+    }
+  ]
 }

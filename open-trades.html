@@ -3,107 +3,92 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>Open Trades – ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=2">
+<title>Open Trades — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-<div class="container page">
-  <div class="page-head">
-    <div>
-      <h1>Open Positions &amp; Live Telemetry</h1>
-      <p class="subtitle">Real-time open positions with unrealized PnL, holding age, imbalance, confidence and AI reasoning. Click a row to expand details.</p>
-    </div>
-  </div>
+<div id="workspace-root"></div>
 
-  <div id="open-kpis" class="kpi-grid"></div>
-
-  <div class="card">
-    <div class="card-header">
-      <h2>Open Positions</h2>
-      <span class="muted">Live /api/signals/live</span>
-    </div>
-    <div class="card-body">
-      <div class="table-wrap" id="open-trades-table"><div class="empty">Loading open positions…</div></div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=2"></script>
+<script src="./static/js/app.js?v=4"></script>
 <script>
-function renderOpenRows(rows) {
-  const pnlColor = v => (v == null || v === 0 ? 'muted' : (v > 0 ? 'text-green' : 'text-red'));
-  const withMark = rows.map(t => {
-    const entry = Number(t.entry_price) || 0;
-    const rawMark = t.mark_price != null ? t.mark_price : t.current_price;
-    const mark = rawMark != null ? Number(rawMark) : null;
-    const pnl = t.unrealized_pnl_pct != null
-      ? Number(t.unrealized_pnl_pct)
-      : (mark != null && entry > 0 ? ((mark - entry) / entry) * 100 : null);
-    return Object.assign({}, t, { _mark: mark, _pnl: pnl });
+(function () {
+  'use strict';
+
+  api.checkSession().then(function (user) {
+    if (!user) { location.replace('./login.html?next=open-trades.html'); return; }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('open-trades.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
+    });
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.startHealth();
+
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
+
+    var main = document.getElementById('workspace-main');
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Open Trades</h1>' +
+    '    <p class="page-subtitle">Currently open positions with live entry / TP / confidence data.</p>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="card">' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="open-trades-table"><div class="empty">Loading open positions…</div></div>' +
+    '  </div>' +
+    '</div>';
+
+    (async function () {
+      try {
+        var rows = await api.fetchJson('open_trades.json');
+        document.getElementById('open-trades-table').innerHTML = api.buildTable({
+          columns: [
+            { label: 'Symbol' }, { label: 'Entry', className: 'text-right' },
+            { label: 'TP', className: 'text-right' }, { label: 'TP %', className: 'text-right' },
+            { label: 'Confidence', className: 'text-center' }, { label: 'Added', className: 'text-center' },
+          ],
+          rows: rows || [],
+          rowRenderer: function (r) {
+            return '<td class="font-medium">' + esc(r.symbol) + '</td>' +
+              '<td class="num">' + api.fmtMoney(r.entry_price, 4) + '</td>' +
+              '<td class="num">' + (r.tp_price == null ? '–' : api.fmtMoney(r.tp_price, 4)) + '</td>' +
+              '<td class="num">' + (r.tp_pct == null ? '–' : api.fmtPct(r.tp_pct, 2)) + '</td>' +
+              '<td class="text-center">' + (r.confidence == null ? '–' : esc(r.confidence) + '%') + '</td>' +
+              '<td class="text-center">' + esc(api.fmtDate(r.added_at)) + '</td>';
+          },
+          emptyMsg: 'No open positions.',
+        });
+      } catch (e) {
+        document.getElementById('open-trades-table').innerHTML = '<div class="empty">Failed to load open positions: ' + esc(e.message) + '</div>';
+      }
+    })();
+
+    function esc(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
   });
-
-  const total = withMark.length;
-  const valid = withMark.filter(t => t._pnl != null);
-  const avgPnl = valid.length ? valid.reduce((s, t) => s + t._pnl, 0) / valid.length : null;
-  const avgConf = total ? withMark.reduce((s, t) => s + (Number(t.confidence) || 0), 0) / total : null;
-  const winners = valid.filter(t => t._pnl > 0).length;
-
-  document.getElementById('open-kpis').innerHTML = renderKpis([
-    { label: 'Open Positions', value: fmtNum(total), color: 'text-amber', sub: 'not yet closed' },
-    { label: 'Avg Unrealized', value: avgPnl == null ? '—' : fmtPct(avgPnl, 2), color: pnlColor(avgPnl), sub: winners + ' / ' + valid.length + ' in profit' },
-    { label: 'Avg Confidence', value: avgConf == null ? '—' : fmtPct(avgConf, 0), color: 'text-indigo', sub: 'AI confidence' },
-  ]);
-
-  if (!total) {
-    document.getElementById('open-trades-table').innerHTML = '<div class="empty">No open positions.</div>';
-    return;
-  }
-
-  const head = ['Symbol', 'Entry', 'Mark', 'Unrealized %', 'Holding Age', 'Gate', 'Method', 'Imbalance', 'Confidence', 'Opened At'];
-  const thead = head.map((h, i) => '<th class="' + (i >= 1 && i <= 8 ? 'text-right' : '') + '">' + h + '</th>').join('');
-
-  const body = withMark.map(t => {
-    const gate = t.gate || t.method || 'GATE_5';
-    const reason = t.ai_reasoning || t.reason || 'No reasoning provided.';
-    return `
-      <tr class="clickable" onclick="toggleReason(this)">
-        <td class="font-medium">${esc(t.symbol)}</td>
-        <td class="num">${fmtMoney(t.entry_price, 4)}</td>
-        <td class="num">${t._mark == null ? '—' : fmtMoney(t._mark, 4)}</td>
-        <td class="num ${pnlColor(t._pnl)}">${t._pnl == null ? '—' : fmtPct(t._pnl, 2)}</td>
-        <td>${esc(holdingAge(t.date || t.created_at))}</td>
-        <td class="text-center"><span class="badge badge-ignored">${esc(gate)}</span></td>
-        <td class="text-center">${esc(t.method || '–')}</td>
-        <td class="text-center text-amber">${t.imbalance_pct == null ? '–' : fmtMoney(t.imbalance_pct) + '%'}</td>
-        <td class="text-center">${t.confidence == null ? '–' : esc(t.confidence) + '%'}</td>
-        <td>${esc(fmtDate(t.date || t.created_at))}</td>
-      </tr>
-      <tr class="reason-row hidden">
-        <td colspan="10"><b>AI Reasoning:</b> ${esc(reason)}</td>
-      </tr>
-    `;
-  }).join('');
-
-  document.getElementById('open-trades-table').innerHTML =
-    '<table><thead><tr>' + thead + '</tr></thead><tbody>' + body + '</tbody></table>';
-}
-
-(async () => {
-  if (!api.isAuthenticated()) {
-    document.getElementById('navbar').innerHTML = api.renderNavbar('open-trades.html');
-    api.showAuthGate(true);
-    return;
-  }
-  document.getElementById('navbar').innerHTML = api.renderNavbar('open-trades.html');
-  try {
-    const rows = await fetchJson('open_trades.json');
-    renderOpenRows(rows || []);
-  } catch (e) {
-    document.getElementById('open-trades-table').innerHTML =
-      '<div class="empty">Failed to load open positions: ' + esc(e.message) + '</div>';
-  }
 })();
 </script>
 </body>

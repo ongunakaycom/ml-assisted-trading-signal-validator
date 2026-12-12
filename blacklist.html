@@ -3,61 +3,94 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>Blacklist – ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=2">
+<title>Blacklist — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-<div class="container page">
-  <div class="page-head">
-    <div>
-      <h1>Blacklist</h1>
-      <p class="subtitle">Symbols blocked from trading by the signal validator.</p>
-    </div>
-  </div>
+<div id="workspace-root"></div>
 
-  <div class="card">
-    <div class="card-header">
-      <h2 id="blacklist-heading">Blocked Coins</h2>
-    </div>
-    <div class="card-body">
-      <div class="table-wrap" id="blacklist-table"><div class="empty">Loading blacklist…</div></div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=2"></script>
+<script src="./static/js/app.js?v=4"></script>
 <script>
-(async () => {
-  if (!api.isAuthenticated()) {
-    document.getElementById('navbar').innerHTML = api.renderNavbar('blacklist.html');
-    api.showAuthGate(true);
-    return;
-  }
-  document.getElementById('navbar').innerHTML = api.renderNavbar('blacklist.html');
-  try {
-    const rows = await fetchSnapshot('blacklist.json').catch(() => []);
-    const items = Array.isArray(rows) ? rows : (rows.rows || []);
-    document.getElementById('blacklist-heading').textContent = 'Blocked Coins (' + items.length + ')';
-    document.getElementById('blacklist-table').innerHTML = buildTable({
-      columns: [
-        { label: '#', className: 'text-center' }, { label: 'Symbol' },
-        { label: 'Reason' }, { label: 'Source' }, { label: 'Added At' },
-      ],
-      rows: items,
-      rowRenderer: (r, idx) => `
-        <td class="text-center muted">${idx + 1}</td>
-        <td class="font-medium text-red">${esc(r.symbol)}</td>
-        <td>${esc(r.reason)}</td>
-        <td>${esc(r.source)}</td>
-        <td>${esc(fmtDate(r.added_at))}</td>
-      `,
-      emptyMsg: 'No coins on the blacklist.',
+(function () {
+  'use strict';
+
+  api.checkSession().then(function (user) {
+    if (!user) { location.replace('./login.html?next=blacklist.html'); return; }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('blacklist.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
     });
-  } catch (e) {
-    document.getElementById('blacklist-table').innerHTML = '<div class="empty">Failed to load blacklist: ' + esc(e.message) + '</div>';
-  }
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.startHealth();
+
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
+
+    var main = document.getElementById('workspace-main');
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Blacklist</h1>' +
+    '    <p class="page-subtitle">Ignored symbols and manual cancellations.</p>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="card">' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="blacklist-table"><div class="empty">Loading blacklist data…</div></div>' +
+    '  </div>' +
+    '</div>';
+
+    (async function () {
+      try {
+        var rows = await api.fetchJson('trades_realized.json');
+        var ignored = (rows || []).filter(function (r) {
+          return r.outcome === 'ignored_test' || r.outcome === 'ignored_futures';
+        });
+        document.getElementById('blacklist-table').innerHTML = api.buildTable({
+          columns: [
+            { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
+            { label: 'Status' }, { label: 'P/L %', className: 'text-right' }, { label: 'Outcome' },
+          ],
+          rows: ignored || [],
+          rowRenderer: function (r) {
+            return '<td>' + esc(api.fmtDate(r.date)) + '</td>' +
+              '<td class="font-medium">' + esc(r.symbol) + '</td>' +
+              '<td>' + esc(r.method || '–') + '</td>' +
+              '<td>' + api.badgeForStatus(r.status) + '</td>' +
+              '<td class="num ' + api.pnlClass(r.profit_pct) + '">' + api.fmtMoney(r.profit_pct) + '%</td>' +
+              '<td>' + api.badgeForOutcome(r.outcome) + '</td>';
+          },
+          emptyMsg: 'No ignored or cancelled trades.',
+        });
+      } catch (e) {
+        document.getElementById('blacklist-table').innerHTML = '<div class="empty">Failed to load blacklist data: ' + esc(e.message) + '</div>';
+      }
+    })();
+
+    function esc(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  });
 })();
 </script>
 </body>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create account — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
+</head>
+<body>
+<div class="auth-shell">
+  <div class="auth-body">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand" style="justify-content:center; gap:0.5rem;">
+          <div class="brand-box">MSV</div>
+          <div class="brand-name">Signal Validator</div>
+        </div>
+        <h1>Create account</h1>
+        <p>Register with your email to validate ML trading signals and view live telemetry.</p>
+      </div>
+
+      <form id="register-form">
+        <div class="auth-field">
+          <label for="register-email">Email address</label>
+          <input type="email" id="register-email" placeholder="you@example.com" required>
+        </div>
+        <div class="auth-field">
+          <label for="register-password">Password</label>
+          <input type="password" id="register-password" placeholder="••••••••" required>
+        </div>
+        <div class="auth-field">
+          <label for="register-confirm">Confirm password</label>
+          <input type="password" id="register-confirm" placeholder="••••••••" required>
+        </div>
+        <div class="auth-actions">
+          <button type="submit" id="register-btn" class="btn">Create account</button>
+        </div>
+        <div id="register-error" class="auth-error">Registration failed. Please try again.</div>
+        <p class="auth-hint">A verification email will be sent. You must verify your email before signing in.</p>
+      </form>
+
+      <div class="auth-footer">
+        Already have an account? <a href="./login.html">Sign in</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./static/js/app.js?v=4"></script>
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('register-form');
+  var emailEl = document.getElementById('register-email');
+  var passEl = document.getElementById('register-password');
+  var confirmEl = document.getElementById('register-confirm');
+  var btn = document.getElementById('register-btn');
+  var errorEl = document.getElementById('register-error');
+
+  function setLoading(loading) {
+    btn.disabled = loading;
+    btn.textContent = loading ? 'Creating account…' : 'Create account';
+    errorEl.style.display = 'none';
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = emailEl.value.trim();
+    var password = passEl.value;
+    var confirm = confirmEl.value;
+    if (!email || !password) return;
+    if (password !== confirm) {
+      errorEl.textContent = 'Passwords do not match.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    setLoading(true);
+    api.register(email, password).then(function (result) {
+      setLoading(false);
+      if (result.ok) {
+        errorEl.style.display = 'none';
+        alert('Account created! A verification email has been sent. Please verify your email, then sign in.');
+        location.replace('./login.html');
+      } else {
+        errorEl.textContent = (result.data && result.data.message) || 'Registration failed. Please try again.';
+        errorEl.style.display = 'block';
+      }
+    }).catch(function (err) {
+      setLoading(false);
+      errorEl.textContent = 'Registration failed: ' + (err && err.message ? err.message : err);
+      errorEl.style.display = 'block';
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,143 +1,202 @@
-/* ML Signal Validator – shared dashboard runtime.
+/* ML Signal Validator — shared dashboard runtime (cookie-based edge auth).
  *
- * Classic script (no modules) so every helper below is available both as a
- * global binding and explicitly on `window`. The root GitHub Pages HTML files
- * rely on these globals.
+ * Auth now flows through Cloudflare Pages Functions:
+ *   - Session cookie `msv_session` (HttpOnly, Secure, SameSite=Lax) set by
+ *     /api/auth/login and /api/auth/google/callback, validated by /api/auth/me.
+ *   - All telemetry API calls are proxied through /api/telemetry/<path> (BFF),
+ *     which enforces the session and forwards a cryptographically signed user
+ *     identity to the upstream Fly.io backend.
+ *   - No secrets or tokens are ever stored in localStorage or exposed to the
+ *   browser. The `msv_session` cookie is HttpOnly and sent automatically
+ *     with credentials: 'include'.
  *
- * Data strategy: live-first (telemetry REST API on Fly.io) with a transparent
- * fallback to the exported snapshots in ./static/data/*.json.
+ * Data strategy: live-first via BFF proxy, with transparent fallback to
+ * exported snapshots in ./static/data/*.json.
  */
 (function () {
   'use strict';
 
-  var DEFAULT_LIVE_API = 'https://coinbase-bot.fly.dev';
   var BASE = './static/data';
-  var API_TOKEN_KEY = 'msv_api_token';
+  var API_BASE = '/api/telemetry'; // BFF proxy on the same origin
+  var AUTH_BASE = '/api/auth';     // Edge auth endpoints
+  var SESSION_COOKIE = 'msv_session';
 
-  /* Client-side API token (never hardcoded). Stored in localStorage only. */
-  var apiToken = null;
-
-  function loadApiToken() {
-    try {
-      apiToken = localStorage.getItem(API_TOKEN_KEY) || null;
-    } catch (e) { apiToken = null; }
-    // One-time URL hash bootstrap: #token=... → save to localStorage, strip from URL
-    try {
-      var qs = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-      var hashToken = qs.get('token');
-      if (hashToken) {
-        try { localStorage.setItem(API_TOKEN_KEY, hashToken); } catch (e) { /* ignore */ }
-        apiToken = hashToken;
-        window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
-      }
-    } catch (e) { /* ignore */ }
-  }
-
-  loadApiToken();
-
-  /* Auth state: true once a 401/403 has been received – stop live retries/SSE. */
-  var authRequired = false;
+  /* Session / auth state */
+  var sessionUser = null;   // { id, email, role, ... } or null
+  var authChecked = false;  // whether /api/auth/me has been polled
+  var authRequired = false; // set true after a 401/403 — stop live retries/SSE
   var healthIntervalId = null;
   var sseSource = null;
 
-  function setAuthRequired() {
-    authRequired = true;
-    // Revoke the active session: clear token + stop SSE / health polling.
-    try { localStorage.removeItem(API_TOKEN_KEY); apiToken = null; } catch (e) {}
-    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
-    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
-    setDataSource('auth_required', '');
-    // On admin pages (not the landing page), overlay the auth gate instead of
-    // silently falling back to snapshot data.
-    var path = window.location.pathname;
-    var isLanding = path === '/' || path.endsWith('index.html');
-    if (!isLanding) {
-      showAuthGate(null, true);
-    }
+  /* ---- Helpers ---- */
+  function esc(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  function readLiveBase() {
+  function round(v, dec) {
+    var p = Math.pow(10, dec || 0);
+    return Math.round((Number(v) || 0) * p) / p;
+  }
+
+  function parseDurationHours(d) {
+    if (d == null) return 0;
+    if (typeof d === 'number') return d;
+    var s = String(d).toLowerCase();
+    var total = 0;
+    var m = s.match(/([\d.]+)\s*d/); if (m) total += parseFloat(m[1]) * 24;
+    m = s.match(/([\d.]+)\s*h/); if (m) total += parseFloat(m[1]);
+    m = s.match(/([\d.]+)\s*m/); if (m) total += parseFloat(m[1]) / 60;
+    if (!total) { m = s.match(/^([\d.]+)$/); if (m) total = parseFloat(m[1]); }
+    return total;
+  }
+
+  function isNil(v) {
+    return v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v));
+  }
+
+  function fmtMoney(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
+    return num.toFixed(dec == null ? 2 : dec);
+  }
+
+  function fmtNum(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
     try {
-      var qs = new URLSearchParams(window.location.search).get('api');
-      if (qs) return qs.replace(/\/+$/, '');
-    } catch (e) { /* ignore */ }
-    try {
-      var stored = localStorage.getItem('LIVE_API_BASE_URL');
-      if (stored) return stored.replace(/\/+$/, '');
-    } catch (e) { /* ignore */ }
-    var meta = document.querySelector('meta[name="live-api-base"]');
-    if (meta && meta.content) return meta.content.replace(/\/+$/, '');
-    return DEFAULT_LIVE_API;
-  }
-
-  var LIVE_API_BASE_URL = readLiveBase();
-
-  /* ------------------------------------------------------------------ */
-  /* Status badge                                                        */
-  /* ------------------------------------------------------------------ */
-  var dataState = 'connecting';
-  var dataDetail = '';
-
-  function setDataSource(state, detail) {
-    dataState = state;
-    dataDetail = detail || '';
-    var badges = document.querySelectorAll('[data-live-badge], #live-badge');
-    for (var i = 0; i < badges.length; i++) {
-      var el = badges[i];
-      el.classList.remove('live', 'offline', 'connecting', 'locked', 'autherror');
-      var isLive = state === 'live';
-      var isSnapshot = state === 'snapshot' || state === 'snapshot_locked';
-      var isConnecting = state === 'connecting';
-      var isAuthError = state === 'auth_required';
-      el.classList.add(isLive ? 'live' : (isSnapshot ? 'offline' : (isConnecting ? 'connecting' : (isAuthError ? 'autherror' : 'locked'))));
-      var label = state === 'live' ? 'LIVE' : (state === 'snapshot_locked' ? 'SNAPSHOT (🔒)' : (state === 'auth_required' ? 'AUTH REQUIRED (🔒)' : (state === 'snapshot' ? 'SNAPSHOT' : 'CONNECTING')));
-      el.innerHTML = '<span class="status-dot"></span>' + label +
-        (detail ? ' <span class="live-detail">' + esc(detail) + '</span>' : '');
-      el.setAttribute('title', state === 'live'
-        ? 'Streaming from ' + LIVE_API_BASE_URL
-        : (state === 'snapshot_locked' ? 'No API token set – using exported snapshots. Click badge to set token.'
-        : (state === 'auth_required' ? 'Invalid or missing API token – using exported snapshots. Click badge to set token.'
-        : (state === 'snapshot' ? 'Live API unavailable – using exported snapshot' : 'Checking live API…'))));
+      return num.toLocaleString(undefined, {
+        minimumFractionDigits: dec == null ? 0 : dec,
+        maximumFractionDigits: dec == null ? 2 : dec
+      });
+    } catch (e) {
+      return num.toFixed(dec == null ? 0 : dec);
     }
   }
 
-  function initLiveStatus() {
-    setupBadgeClick();
-    if (!apiToken) {
-      setDataSource('snapshot_locked', '');
-      return;
-    }
-    setDataSource('connecting', '');
-    refreshHealth();
-    healthIntervalId = setInterval(refreshHealth, 30000);
+  function fmtPct(n, dec) {
+    if (isNil(n)) return '–';
+    var num = Number(n);
+    if (isNaN(num)) return '–';
+    return num.toFixed(dec == null ? 1 : dec) + '%';
   }
 
-  function refreshHealth() {
-    if (!apiToken) {
-      setDataSource('snapshot_locked', '');
-      return;
-    }
-    fetchLive('health', 3500).then(function (h) {
-      if (authRequired) return;
-      setDataSource('live', h && h.commit ? h.commit : '');
-      var detail = document.getElementById('health-metrics');
-      if (detail && h) {
-        var regime = h.btc_regime || 'NORMAL';
-        detail.innerHTML =
-          '<span class="pill">Uptime ' + Math.round(h.uptime_s || 0) + 's</span>' +
-          '<span class="pill">Cycle #' + esc(h.cycle == null ? '—' : h.cycle) + '</span>' +
-          '<span class="pill">' + esc(h.last_cycle_duration_s == null ? '—' : h.last_cycle_duration_s) + 's / cycle</span>' +
-          '<span class="pill ' + (regime === 'NORMAL' ? 'pill-green' : 'pill-red') + '">BTC ' + esc(regime) + '</span>';
-      }
-    }).catch(function () {
-      if (authRequired) return;
-      setDataSource('snapshot', '');
+  function fmtDate(s) {
+    if (isNil(s)) return '–';
+    var d = new Date(String(s).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return String(s);
+    return d.toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: '2-digit',
+      hour: '2-digit', minute: '2-minute'
     });
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Fetching                                                            */
-  /* ------------------------------------------------------------------ */
+  /* ---- Auth (cookie-based) ---- */
+  function jsonHeaders(extra) {
+    var h = { 'Content-Type': 'application/json' };
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+
+  async function apiAuth(path, opts) {
+    opts = opts || {};
+    var res = await fetch(AUTH_BASE + path, {
+      method: opts.method || 'GET',
+      headers: jsonHeaders(opts.headers),
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      credentials: 'include', // send HttpOnly session cookie
+      cache: 'no-store',
+    });
+    return res;
+  }
+
+  async function apiFetch(path, opts) {
+    opts = opts || {};
+    var res = await fetch(API_BASE + '/' + String(path).replace(/^\/+/, ''), {
+      method: opts.method || 'GET',
+      headers: opts.headers || {},
+      body: opts.body,
+      credentials: 'include', // BFF proxy reads the session cookie
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    if (res.status === 401 || res.status === 403) {
+      authRequired = true;
+      stopLive();
+    }
+    return res;
+  }
+
+  async function checkSession() {
+    try {
+      var res = await apiAuth('/me');
+      if (res.ok) {
+        sessionUser = await res.json();
+        authChecked = true;
+        return sessionUser;
+      }
+      sessionUser = null;
+      authChecked = true;
+      return null;
+    } catch (e) {
+      sessionUser = null;
+      authChecked = true;
+      return null;
+    }
+  }
+
+  function isAuthenticated() {
+    return !!sessionUser && !authRequired;
+  }
+
+  function getUser() {
+    return sessionUser;
+  }
+
+  async function login(email, password, rememberMe) {
+    var res = await apiAuth('/login', {
+      method: 'POST',
+      body: { email: email, password: password, remember_me: rememberMe === true },
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (res.ok && data.user) {
+      sessionUser = data.user;
+      authChecked = true;
+      authRequired = false;
+    }
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  async function register(email, password) {
+    var res = await apiAuth('/register', {
+      method: 'POST',
+      body: { email: email, password: password },
+    });
+    var data = await res.json().catch(function () { return {}; });
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  async function logout() {
+    try { await apiAuth('/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    sessionUser = null;
+    authChecked = true;
+    authRequired = false;
+    stopLive();
+  }
+
+  function stopLive() {
+    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
+    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
+  }
+
+  /* ---- Live fetching (via BFF proxy) ---- */
   function timeoutSignal(ms) {
     if (typeof AbortController === 'undefined') return { signal: undefined, clear: function () {} };
     var ctrl = new AbortController();
@@ -146,17 +205,15 @@
   }
 
   function fetchLive(path, timeoutMs) {
-    if (!apiToken) {
-      return Promise.reject(new Error('No API token configured'));
-    }
+    if (authRequired) return Promise.reject(new Error('Auth required'));
     var t = timeoutSignal(timeoutMs || 4000);
-    var url = LIVE_API_BASE_URL + '/api/' + String(path).replace(/^\/+/, '');
-    var headers = { 'Authorization': 'Bearer ' + apiToken };
-    return fetch(url, { signal: t.signal, cache: 'no-store', headers: headers })
+    var headers = {};
+    return apiFetch(path, { headers: headers, signal: t.signal })
       .then(function (res) {
         t.clear();
         if (res.status === 401 || res.status === 403) {
-          setAuthRequired();
+          authRequired = true;
+          stopLive();
           throw new Error('Live API auth required ' + res.status);
         }
         if (!res.ok) throw new Error('Live API ' + res.status);
@@ -181,19 +238,12 @@
     return fetchLiveMapped(name)
       .then(function (data) {
         if (authRequired) return data;
-        setDataSource('live', '');
         return data;
       })
       .catch(function (err) {
         if (window.console) console.warn('Live data for ' + name + ' failed (' + err.message + '), using snapshot.');
         return fetchSnapshot(name).then(function (data) {
-          if (authRequired) {
-            setDataSource('auth_required', '');
-          } else if (!apiToken) {
-            setDataSource('snapshot_locked', '');
-          } else {
-            setDataSource('snapshot', '');
-          }
+          if (authRequired) { /* stay locked */ }
           return data;
         });
       });
@@ -219,7 +269,8 @@
             open_unrealized_pnl: o.open_unrealized_pnl != null ? o.open_unrealized_pnl : o.avg_unrealized_pnl,
             avg_unrealized_pnl: o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl,
             signals_per_cycle: o.signals_per_cycle,
-            manual_cancel: o.manual_cancel
+            manual_cancel: o.manual_cancel,
+            tickers: o.tickers,
           };
         });
 
@@ -326,23 +377,6 @@
     return String(symbol || '').replace(/USDC$|USD$|-USD$/, '').replace(/-/g, '');
   }
 
-  function round(v, dec) {
-    var p = Math.pow(10, dec || 0);
-    return Math.round((Number(v) || 0) * p) / p;
-  }
-
-  function parseDurationHours(d) {
-    if (d == null) return 0;
-    if (typeof d === 'number') return d;
-    var s = String(d).toLowerCase();
-    var total = 0;
-    var m = s.match(/([\d.]+)\s*d/); if (m) total += parseFloat(m[1]) * 24;
-    m = s.match(/([\d.]+)\s*h/); if (m) total += parseFloat(m[1]);
-    m = s.match(/([\d.]+)\s*m/); if (m) total += parseFloat(m[1]) / 60;
-    if (!total) { m = s.match(/^([\d.]+)$/); if (m) total = parseFloat(m[1]); }
-    return total;
-  }
-
   function aggregateMethods(trades) {
     var map = {};
     trades.forEach(function (t) {
@@ -424,64 +458,31 @@
     return String(t.status || '').toUpperCase() === 'TP_HIT';
   }
 
-  // Only TP_HIT / SL_HIT rows are "real" resolved trades. MANUAL_CANCEL and
-  // IGNORED_FUTURES are audit-only and must not inflate trade counts or deflate win rate.
   function isReal(t) {
     var o = String(t.outcome || '').toLowerCase();
     return o === 'win' || o === 'loss';
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Formatting                                                          */
-  /* ------------------------------------------------------------------ */
-  function isNil(v) { return v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v)); }
-
-  function fmtMoney(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    return num.toFixed(dec == null ? 2 : dec);
+  /* ---- Badges ---- */
+  function badgeForOutcome(outcome) {
+    if (!outcome) return '<span class="badge badge-ignored">–</span>';
+    var o = String(outcome).toLowerCase();
+    if (o === 'win') return '<span class="badge badge-win">Win</span>';
+    if (o === 'loss') return '<span class="badge badge-loss">Loss</span>';
+    if (o === 'open') return '<span class="badge badge-pending">Open</span>';
+    return '<span class="badge badge-ignored">' + esc(outcome) + '</span>';
   }
 
-  function fmtNum(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    try {
-      return num.toLocaleString(undefined, {
-        minimumFractionDigits: dec == null ? 0 : dec,
-        maximumFractionDigits: dec == null ? 2 : dec
-      });
-    } catch (e) {
-      return num.toFixed(dec == null ? 0 : dec);
-    }
-  }
-
-  function fmtPct(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    return num.toFixed(dec == null ? 1 : dec) + '%';
-  }
-
-  function fmtDate(s) {
-    if (isNil(s)) return '–';
-    var d = new Date(String(s).replace(' ', 'T'));
-    if (isNaN(d.getTime())) return String(s);
-    return d.toLocaleString(undefined, {
-      year: 'numeric', month: 'short', day: '2-digit',
-      hour: '2-digit', minute: '2-digit'
-    });
-  }
-
-  function esc(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  function badgeForStatus(status) {
+    if (!status) return '<span class="badge badge-ignored">–</span>';
+    var s = String(status).toUpperCase();
+    if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
+    if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
+    if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
+    if (s === 'MANUAL_CANCEL') return '<span class="badge badge-loss">Manual Cancel</span>';
+    if (s === 'IGNORED_FUTURES') return '<span class="badge badge-ignored">Ignored</span>';
+    if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
+    return '<span class="badge badge-ignored">' + esc(status) + '</span>';
   }
 
   function pnlClass(v) {
@@ -504,59 +505,7 @@
     return mins + 'm';
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Badges                                                              */
-  /* ------------------------------------------------------------------ */
-  function badgeForOutcome(outcome) {
-    if (!outcome) return '<span class="badge badge-ignored">–</span>';
-    var o = String(outcome).toLowerCase();
-    if (o === 'win') return '<span class="badge badge-win">Win</span>';
-    if (o === 'loss') return '<span class="badge badge-loss">Loss</span>';
-    if (o === 'open') return '<span class="badge badge-pending">Open</span>';
-    return '<span class="badge badge-ignored">' + esc(outcome) + '</span>';
-  }
-
-  function badgeForStatus(status) {
-    if (!status) return '<span class="badge badge-ignored">–</span>';
-    var s = String(status).toUpperCase();
-    if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
-    if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
-    if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
-    if (s === 'MANUAL_CANCEL') return '<span class="badge badge-loss">Manual Cancel</span>';
-    if (s === 'IGNORED_FUTURES') return '<span class="badge badge-ignored">Ignored</span>';
-    if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
-    return '<span class="badge badge-ignored">' + esc(status) + '</span>';
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Rendering                                                           */
-  /* ------------------------------------------------------------------ */
-  function renderNavbar(activePage) {
-    var pages = [
-      { href: 'index.html', label: 'Dashboard' },
-      { href: 'trades.html', label: 'Trades' },
-      { href: 'open-trades.html', label: 'Open Trades' },
-      { href: 'signals.html', label: 'Signals' },
-      { href: 'performance.html', label: 'Performance' },
-      { href: 'symbols.html', label: 'Symbols' },
-      { href: 'blacklist.html', label: 'Blacklist' }
-    ];
-    var authed = isAuthenticated();
-    var links = authed ? pages.map(function (p) {
-      var active = activePage === p.href ? 'active' : '';
-      return '<a href="./' + p.href + '" class="' + active + '">' + esc(p.label) + '</a>';
-    }).join('') : '';
-    var signOutHtml = authed
-      ? '<button id="btn-sign-out" class="btn" style="padding:0.4rem 0.9rem;font-size:0.8rem;">🔒 Sign Out</button>'
-      : '';
-    return '<nav class="navbar"><div class="container"><div class="navbar-inner">' +
-      '<div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
-      '<div class="nav-links">' + links + '</div>' +
-      '<div class="auth-actions">' + signOutHtml + '</div>' +
-      '<span id="live-badge" class="live-badge connecting" data-live-badge><span class="status-dot"></span>CONNECTING</span>' +
-      '</div></div></nav>';
-  }
-
+  /* ---- Rendering helpers ---- */
   function renderKpis(kpis) {
     return kpis.map(function (k) {
       return '<div class="kpi-card">' +
@@ -580,17 +529,13 @@
     }).join('');
     return '<table><thead><tr>' + thead + '</tr></thead><tbody>' + tbody + '</tbody></table>';
   }
-
-  // Alias requested by the dashboard contract.
   function renderTable(opts) { return buildTable(opts); }
 
-  /* ------------------------------------------------------------------ */
-  /* Live stream                                                         */
-  /* ------------------------------------------------------------------ */
+  /* ---- Live stream (SSE via BFF proxy) ---- */
   function connectSSE(onEvent) {
     if (typeof EventSource === 'undefined') return null;
-    if (!apiToken) return null; // no token → no live SSE
-    var url = LIVE_API_BASE_URL + '/api/stream?token=' + encodeURIComponent(apiToken);
+    if (authRequired) return null;
+    var url = API_BASE + '/stream';
     var es = new EventSource(url);
     sseSource = es;
     var names = ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'];
@@ -601,261 +546,267 @@
         try { onEvent(name, data); } catch (err) { /* keep stream alive */ }
       });
     });
-    es.onopen = function () { if (!authRequired) setDataSource('live', ''); };
+    es.onopen = function () { if (!authRequired) {}; };
     es.onerror = function () {
       if (authRequired) { try { es.close(); } catch (e) {} sseSource = null; }
     };
     return es;
   }
 
-  function setupBadgeClick() {
-    var badges = document.querySelectorAll('[data-live-badge], #live-badge');
-    for (var i = 0; i < badges.length; i++) {
-      (function (el) {
-        el.addEventListener('click', function () {
-          var current = localStorage.getItem(API_TOKEN_KEY) || null;
-          var msg = current
-            ? 'A token is already set. Enter a new token, or leave blank to clear it:'
-            : 'No API token set. Enter a token to unlock live telemetry, or leave blank to stay on snapshots:';
-          var newToken = prompt(msg);
-          if (newToken === null) return; // user cancelled
-          newToken = newToken.trim();
-          try {
-            if (newToken) {
-              localStorage.setItem(API_TOKEN_KEY, newToken);
-              apiToken = newToken;
-              authRequired = false;
-            } else {
-              localStorage.removeItem(API_TOKEN_KEY);
-              apiToken = null;
-              authRequired = false;
-            }
-          } catch (e) { /* ignore storage errors */ }
-          location.reload();
-        });
-      })(badges[i]);
-    }
+  /* ---- Theme ---- */
+  function getTheme() {
+    try { return localStorage.getItem('msv_theme') || 'light'; } catch (e) { return 'light'; }
+  }
+  function setTheme(theme) {
+    try { localStorage.setItem('msv_theme', theme); } catch (e) {}
+    var root = document.documentElement;
+    if (theme === 'dark') root.setAttribute('data-theme', 'dark');
+    else root.removeAttribute('data-theme');
+    var btn = document.getElementById('btn-theme-toggle');
+    if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+  }
+  function toggleTheme() {
+    var cur = getTheme();
+    setTheme(cur === 'dark' ? 'light' : 'dark');
   }
 
-  function toggleLogs() {
-    window.logsPaused = !window.logsPaused;
-    var btn = document.getElementById('log-pause-btn');
-    if (btn) btn.textContent = window.logsPaused ? 'Resume' : 'Pause';
-    return window.logsPaused;
-  }
-
-  function clearLogs() {
-    var el = document.getElementById('live-log-console');
-    if (el) el.innerHTML = '<div class="terminal-muted">[System] Log console cleared.</div>';
-    if (window.logBuffer) window.logBuffer.length = 0;
-  }
-
-  function switchTab(tab) {
-    ['signals', 'funnel', 'logs'].forEach(function (t) {
-      var panel = document.getElementById('tab-' + t);
-      var btn = document.getElementById('tab-btn-' + t);
-      if (panel) panel.classList.add('hidden');
-      if (btn) btn.className = 'tab-btn';
-    });
-    var panel = document.getElementById('tab-' + tab);
-    var btn = document.getElementById('tab-btn-' + tab);
-    if (panel) panel.classList.remove('hidden');
-    if (btn) btn.className = 'tab-btn active';
-  }
-
-  function toggleReason(tr) {
-    var next = tr && tr.nextElementSibling;
-    if (next && next.classList.contains('reason-row')) next.classList.toggle('hidden');
-  }
-
-  function appendTerminalLine(container, data, paused) {
-    if (!container) return;
-    var level = String(data.level || 'INFO').toUpperCase();
-    var line = document.createElement('div');
-    line.className = 'terminal-line ' + (level === 'ERROR' ? 'lvl-error' : (level === 'WARNING' || level === 'WARN' ? 'lvl-warn' : 'lvl-info'));
-    var ts = data.timestamp || new Date().toLocaleTimeString();
-    line.textContent = '[' + ts + '] [' + level + '] [' + (data.component || 'ENGINE') + ']' +
-      (data.symbol ? ' (' + data.symbol + ')' : '') + ' ' + (data.message || '');
-    var seed = container.querySelector('.terminal-muted');
-    if (seed) seed.remove();
-    container.appendChild(line);
-    if (!paused) container.scrollTop = container.scrollHeight;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Admin Auth Guard                                                   */
-  /* ------------------------------------------------------------------ */
-
-  var AUTH_GATE_ID = 'auth-gate-overlay';
-
-  function isAuthenticated() {
-    return !!apiToken && !authRequired;
-  }
-
-  // Fetch a live API path using a specific token (without mutating apiToken).
-  // Used to verify a user-supplied token before accepting it.
-  function fetchLiveWithToken(token, path, timeoutMs) {
-    var t = timeoutSignal(timeoutMs || 5000);
-    var url = LIVE_API_BASE_URL + '/api/' + String(path).replace(/^\/+/, '');
-    var headers = { 'Authorization': 'Bearer ' + token };
-    return fetch(url, { signal: t.signal, cache: 'no-store', headers: headers })
-      .then(function (res) {
-        t.clear();
-        if (res.status === 401 || res.status === 403) throw new Error('Auth failed ' + res.status);
-        if (!res.ok) throw new Error('Live API ' + res.status);
-        return res.json();
-      });
-  }
-
-  function verifyToken(token, onResult) {
-    if (!token) { onResult(false); return; }
-    fetchLiveWithToken(token, 'overview', 5000)
-      .then(function () { onResult(true); })
-      .catch(function () { onResult(false); });
-  }
-
-  function setAuthToken(token) {
-    try {
-      if (token) {
-        localStorage.setItem(API_TOKEN_KEY, token);
-        apiToken = token;
-        authRequired = false;
-      } else {
-        localStorage.removeItem(API_TOKEN_KEY);
-        apiToken = null;
-        authRequired = false;
-      }
-    } catch (e) { /* ignore storage errors */ }
-  }
-
-  function signOut() {
-    try { localStorage.removeItem(API_TOKEN_KEY); } catch (e) {}
-    apiToken = null;
-    authRequired = false;
-    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
-    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
-    location.replace('index.html');
-  }
-
-  function renderAuthGate(backToLanding) {
-    var backBtn = backToLanding
-      ? '<a href="./index.html" class="btn btn-muted" style="margin-left:0.5rem;">Back to Landing Page</a>'
-      : '';
+  /* ---- Navbar (workspace shell) ---- */
+  function renderWorkspaceNav(activePage) {
+    var pages = [
+      { href: 'dashboard.html', label: 'Dashboard', icon: '📊' },
+      { href: 'trades.html', label: 'Trades', icon: '💱' },
+      { href: 'open-trades.html', label: 'Open Trades', icon: '📈' },
+      { href: 'signals.html', label: 'Signals', icon: '📡' },
+      { href: 'performance.html', label: 'Performance', icon: '📈' },
+      { href: 'symbols.html', label: 'Symbols', icon: '🪙' },
+      { href: 'blacklist.html', label: 'Blacklist', icon: '🚫' },
+    ];
+    var links = pages.map(function (p) {
+      var active = activePage === p.href ? 'active' : '';
+      return '<button class="nav-item ' + active + '" onclick="location.href=\'./' + p.href + '\'">' +
+        '<span class="nav-icon">' + esc(p.icon) + '</span>' + esc(p.label) + '</button>';
+    }).join('');
+    var user = sessionUser || {};
+    var initials = (user.email || 'U').split('@')[0].slice(0, 2).toUpperCase();
     return '' +
-    '<div id="' + AUTH_GATE_ID + '" class="auth-gate">' +
-    '  <div class="auth-card">' +
-    '    <h2>🔐 Admin Authentication Required</h2>' +
-    '    <p class="auth-sub">Enter your API token to unlock live telemetry and admin views.</p>' +
-    '    <form id="auth-signin-form">' +
-    '      <div class="auth-field">' +
-    '        <label for="auth-token-input">API Token</label>' +
-    '        <input type="password" id="auth-token-input" placeholder="Paste your admin token…" required>' +
-    '      </div>' +
-    '      <div style="display:flex;gap:0.5rem;margin-top:0.25rem;">' +
-    '        <button type="submit" id="auth-signin-btn" class="btn">Unlock Admin</button>' + backBtn +
-    '      </div>' +
-    '      <div id="auth-error" class="auth-error">Invalid token or API unreachable. Try again.</div>' +
-    '      <p class="auth-hint">Tip: bootstrap with <code>index.html#token=YOUR_TOKEN</code></p>' +
-    '    </form>' +
+    '<div class="sidebar">' +
+    '  <div class="sidebar-header">' +
+    '    <div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
     '  </div>' +
+    '  <div class="sidebar-nav">' + links + '</div>' +
+    '  <div class="sidebar-footer">' +
+    '    <div class="user-card">' +
+    '      <div class="user-avatar">' + esc(initials) + '</div>' +
+    '      <div class="user-info">' +
+    '        <div class="user-name">' + esc(user.display_name || user.email || 'User') + '</div>' +
+    '        <div class="user-email">' + esc(user.email) + ' <span style="opacity:0.7;">[' + esc(user.role || 'viewer') + ']</span></div>' +
+    '      </div>' +
+    '    </div>' +
+    '    <button class="btn btn-sm" id="btn-sign-out-workspace">Sign out</button>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="topbar">' +
+    '  <div class="topbar-left">' +
+    '    <button class="btn btn-sm btn-outline" id="btn-toggle-sidebar" style="display:none;">☰</button>' +
+    '    <div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
+    '  </div>' +
+    '  <div class="topbar-center">' +
+    '    <div class="ticker-bar" id="ticker-bar"><span class="muted">Loading market data…</span></div>' +
+    '  </div>' +
+    '  <div class="topbar-right">' +
+    '    <span id="live-badge" class="live-badge connecting" data-live-badge><span class="status-dot"></span>CONNECTING</span>' +
+    '    <button class="theme-toggle" id="btn-theme-toggle" title="Toggle dark mode">🌙</button>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="main" id="workspace-main">' +
+    '  <div id="workspace-content"></div>' +
     '</div>';
   }
 
-  function showAuthGate(backToLanding) {
-    if (document.getElementById(AUTH_GATE_ID)) return;
-    document.body.insertAdjacentHTML('beforeend', renderAuthGate(backToLanding));
-    var form = document.getElementById('auth-signin-form');
-    var errorEl = document.getElementById('auth-error');
-    var btn = document.getElementById('auth-signin-btn');
-    var input = document.getElementById('auth-token-input');
-    if (form) {
-      form.onsubmit = function (e) {
-        e.preventDefault();
-        var token = input ? input.value.trim() : '';
-        if (!token) return;
-        btn.disabled = true;
-        btn.textContent = 'Verifying…';
-        if (errorEl) errorEl.style.display = 'none';
-        verifyToken(token, function (ok) {
-          btn.disabled = false;
-          btn.textContent = 'Unlock Admin';
-          if (ok) {
-            setAuthToken(token);
-            location.reload();
-          } else {
-            if (errorEl) errorEl.style.display = 'block';
-          }
-        });
-      };
+  function initTicker() {
+    // Load tickers once from overview (already fetched on dashboard), then poll lightly.
+    var tickersEl = document.getElementById('ticker-bar');
+    if (!tickersEl) return;
+    function render(tickers) {
+      var html = '';
+      ['BTC-USDC', 'ETH-USDC'].forEach(function (sym) {
+        var t = (tickers && tickers[sym]) || { price: null, change_pct: null };
+        var price = t.price == null ? '–' : '$' + Number(t.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        var change = t.change_pct == null ? '–' : (t.change_pct >= 0 ? '+' : '') + t.change_pct + '%';
+        var cls = t.change_pct == null ? '' : (t.change_pct >= 0 ? 'pos' : 'neg');
+        html += '<div class="ticker-item"><span class="ticker-symbol">' + esc(sym) + '</span>' +
+          '<span class="ticker-price">' + esc(price) + '</span>' +
+          '<span class="ticker-change ' + esc(cls) + '">' + esc(change) + '</span></div>';
+      });
+      tickersEl.innerHTML = html;
+    }
+    render({});
+    // Refresh tickers every 30s via overview (cheap, cached on backend).
+    setInterval(function () {
+      if (authRequired) return;
+      fetchLive('overview', 5000).then(function (o) {
+        render((o && o.tickers) || {});
+      }).catch(function () { /* keep last values */ });
+    }, 30000);
+  }
+
+  /* ---- Boot: check session, then route ---- */
+  function boot() {
+    checkSession().then(function (user) {
+      var isAuthPage = /(login|register)\.html$/.test(window.location.pathname);
+      if (user) {
+        // Already authenticated: go to dashboard unless on login/register.
+        if (isAuthPage) { location.replace('./dashboard.html'); return; }
+        renderWorkspace();
+      } else {
+        // Not authenticated: show login unless on public landing.
+        if (isAuthPage) { renderAuthPage(); }
+        else { renderPublicLanding(); }
+      }
+    });
+  }
+
+  function renderWorkspace() {
+    var path = window.location.pathname;
+    var activePage = path === '/' || path.endsWith('index.html') ? 'dashboard.html' : path.split('/').pop();
+    if (!activePage || activePage === 'index.html') activePage = 'dashboard.html';
+    document.body.innerHTML = renderWorkspaceNav(activePage) + '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); logout(); location.replace('./login.html');
+    });
+    document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
+    setTheme(getTheme());
+    initTicker();
+
+    // Mobile sidebar toggle
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
     }
   }
 
-  function hideAuthGate() {
-    var el = document.getElementById(AUTH_GATE_ID);
-    if (el) el.remove();
+  function renderAuthPage() {
+    // Default: if on login.html, show login form; register.html shows register form.
+    // The HTML files themselves contain the form markup; this JS just wires auth handlers.
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Export to window                                                    */
-  /* ------------------------------------------------------------------ */
+  function renderPublicLanding() {
+    // index.html contains its own landing markup; this JS wires the login/register links.
+  }
+
+  function startHealth() {
+    if (healthIntervalId) return;
+    healthIntervalId = setInterval(function () {
+      if (authRequired) return;
+      fetchLive('health', 5000).then(function (h) {
+        var badge = document.getElementById('live-badge');
+        if (badge) {
+          badge.className = 'live-badge live';
+          badge.innerHTML = '<span class="status-dot"></span>LIVE';
+        }
+        var detail = document.getElementById('health-metrics');
+        if (detail && h) {
+          var regime = h.btc_regime || 'NORMAL';
+          detail.innerHTML =
+            '<span class="pill">Uptime ' + Math.round(h.uptime_s || 0) + 's</span>' +
+            '<span class="pill">Cycle #' + esc(h.cycle == null ? '—' : h.cycle) + '</span>' +
+            '<span class="pill ' + (regime === 'NORMAL' ? 'text-green' : 'text-red') + '">BTC ' + esc(regime) + '</span>';
+        }
+      }).catch(function () {
+        if (authRequired) return;
+        var badge = document.getElementById('live-badge');
+        if (badge) {
+          badge.className = 'live-badge offline';
+          badge.innerHTML = '<span class="status-dot"></span>OFFLINE';
+        }
+      });
+    }, 30000);
+    // initial
+    fetchLive('health', 5000).catch(function () {});
+  }
+
+  // ---- Global API surface (used by HTML pages) ----
   var api = {
     BASE: BASE,
-    LIVE_API_BASE_URL: LIVE_API_BASE_URL,
-    get liveBase() { return readLiveBase(); },
+    API_BASE: API_BASE,
+    checkSession: checkSession,
+    isAuthenticated: isAuthenticated,
+    getUser: getUser,
+    login: login,
+    register: register,
+    logout: logout,
     fetchLive: fetchLive,
     fetchSnapshot: fetchSnapshot,
     fetchJson: fetchJson,
-    setDataSource: setDataSource,
-    initLiveStatus: initLiveStatus,
-    isAuthenticated: isAuthenticated,
-    getAuthToken: function () { return apiToken; },
-    setAuthToken: setAuthToken,
-    signOut: signOut,
-    verifyToken: verifyToken,
-    showAuthGate: showAuthGate,
-    hideAuthGate: hideAuthGate,
+    fetchApi: apiFetch,
+    startHealth: startHealth,
+    connectSSE: connectSSE,
+    stopLive: stopLive,
+    renderKpis: renderKpis,
+    buildTable: buildTable,
+    renderTable: renderTable,
+    esc: esc,
+    fmtMoney: fmtMoney,
+    fmtNum: fmtNum,
+    fmtPct: fmtPct,
+    fmtDate: fmtDate,
+    pnlClass: pnlClass,
+    holdingAge: holdingAge,
+    badgeForOutcome: badgeForOutcome,
+    badgeForStatus: badgeForStatus,
     normalizeTrade: normalizeTrade,
     aggregateMethods: aggregateMethods,
     aggregateMonthly: aggregateMonthly,
     aggregateSymbols: aggregateSymbols,
     parseDurationHours: parseDurationHours,
-    fmtMoney: fmtMoney,
-    fmtNum: fmtNum,
-    fmtPct: fmtPct,
-    fmtDate: fmtDate,
-    esc: esc,
-    pnlClass: pnlClass,
-    holdingAge: holdingAge,
-    badgeForOutcome: badgeForOutcome,
-    badgeForStatus: badgeForStatus,
-    renderNavbar: renderNavbar,
-    renderKpis: renderKpis,
-    buildTable: buildTable,
-    renderTable: renderTable,
-    connectSSE: connectSSE,
-    appendTerminalLine: appendTerminalLine,
-    toggleLogs: toggleLogs,
-    clearLogs: clearLogs,
-    switchTab: switchTab,
-    toggleReason: toggleReason,
-    logsPaused: false
+    toggleTheme: toggleTheme,
+    setTheme: setTheme,
+    getTheme: getTheme,
+    // Legacy aliases
+    signOut: signOutLegacy,
+    setAuthToken: setAuthTokenLegacy,
+    verifyToken: verifyTokenLegacy,
+    showAuthGate: showAuthGateLegacy,
+    hideAuthGate: hideAuthGateLegacy,
+    renderNavbar: renderWorkspaceNav,
   };
 
   Object.keys(api).forEach(function (key) {
     try { window[key] = api[key]; } catch (e) { /* ignore */ }
   });
 
-  // Global sign-out handler (button is rendered dynamically by renderNavbar).
+  // Backward-compatible aliases for legacy pages.
+  function signOutLegacy() { logout(); location.replace('./login.html'); }
+  function setAuthTokenLegacy() { /* cookie-based auth: no-op */ }
+  function verifyTokenLegacy(token, onResult) {
+    checkSession().then(function () { onResult(!!sessionUser && !authRequired); });
+  }
+  function showAuthGateLegacy() { /* handled by checkSession routing */ }
+  function hideAuthGateLegacy() { /* no-op */ }
+
+  // Global sign-out handler
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'btn-sign-out') {
+    if (e.target && e.target.id === 'btn-sign-out-workspace') {
       e.preventDefault();
-      signOut();
+      logout();
+      location.replace('./login.html');
     }
   }, true);
 
+  // Boot on ready
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initLiveStatus);
+    document.addEventListener('DOMContentLoaded', boot);
   } else {
-    initLiveStatus();
+    boot();
   }
 })();

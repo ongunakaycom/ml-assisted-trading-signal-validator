@@ -9,6 +9,9 @@ OUT = ROOT / "_site"
 
 HTML_PAGES = (
     "index.html",
+    "login.html",
+    "register.html",
+    "dashboard.html",
     "trades.html",
     "open-trades.html",
     "signals.html",

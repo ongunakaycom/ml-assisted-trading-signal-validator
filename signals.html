@@ -3,211 +3,121 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>Signals – ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=2">
+<title>Signals — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-<div class="container page">
-  <div class="page-head">
-    <div>
-      <h1>Signals &amp; Telemetry</h1>
-      <p class="subtitle">Active signals, gate funnel drop-off analysis, near-miss inspector, and real-time SSE log terminal.</p>
-    </div>
-    <div class="tabs">
-      <button onclick="switchTab('signals')" id="tab-btn-signals" class="tab-btn active">Signals</button>
-      <button onclick="switchTab('funnel')" id="tab-btn-funnel" class="tab-btn">Gate Funnel</button>
-      <button onclick="switchTab('logs')" id="tab-btn-logs" class="tab-btn">Live Logs</button>
-    </div>
-  </div>
+<div id="workspace-root"></div>
 
-  <!-- Tab 1: Signals -->
-  <div id="tab-signals" class="tab-content">
-    <div class="card">
-      <div class="card-header">
-        <h2>Active Signals</h2>
-        <span class="muted">Live scanner queue</span>
-      </div>
-      <div class="card-body">
-        <div class="table-wrap" id="signals-table"><div class="empty">Loading active signals…</div></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab 2: Gate Funnel -->
-  <div id="tab-funnel" class="tab-content hidden space-y-6">
-    <div class="card">
-      <div class="card-header">
-        <h2>Gate Funnel Drop-off Analysis</h2>
-        <span class="muted">Cycle metrics from gate_funnel.db</span>
-      </div>
-      <div class="card-body">
-        <div id="funnel-bars" class="funnel-list"><div class="empty">Loading funnel metrics…</div></div>
-      </div>
-    </div>
-
-    <div class="card section-gap">
-      <div class="card-header">
-        <h2>Near-Miss Inspector</h2>
-        <span class="muted">Almost passed Gate 5</span>
-      </div>
-      <div class="card-body">
-        <div class="table-wrap" id="near-misses-table"><div class="empty">Loading near-misses…</div></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab 3: Live Logs -->
-  <div id="tab-logs" class="tab-content hidden space-y-4">
-    <div class="card">
-      <div class="log-toolbar">
-        <div class="flex flex-wrap gap-2 items-center" style="display:flex;gap:.5rem;flex-wrap:wrap;">
-          <input type="text" id="log-filter-symbol" placeholder="Filter symbol…">
-          <input type="text" id="log-filter-gate" placeholder="Filter gate…">
-          <select id="log-filter-level">
-            <option value="ALL">All Levels</option>
-            <option value="INFO">INFO</option>
-            <option value="WARN">WARN</option>
-            <option value="ERROR">ERROR</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:.5rem;">
-          <button onclick="toggleLogs()" id="log-pause-btn" class="btn btn-muted btn-sm">Pause</button>
-          <button onclick="clearLogs()" class="btn btn-muted btn-sm">Clear</button>
-        </div>
-      </div>
-      <div class="card-body" style="padding:0;">
-        <div class="terminal" id="live-log-console">
-          <div class="terminal-muted">[System] Terminal console initialized. Waiting for log stream…</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=2"></script>
+<script src="./static/js/app.js?v=4"></script>
 <script>
-window.logBuffer = [];
+(function () {
+  'use strict';
 
-(async () => {
-  if (!api.isAuthenticated()) {
-    document.getElementById('navbar').innerHTML = api.renderNavbar('signals.html');
-    api.showAuthGate(true);
-    return;
-  }
-  document.getElementById('navbar').innerHTML = api.renderNavbar('signals.html');
-
-  // Load active signals
-  try {
-    const rows = await fetchJson('active_signals.json');
-    document.getElementById('signals-table').innerHTML = buildTable({
-      columns: [
-        { label: 'Symbol' }, { label: 'Entry Price', className: 'text-right' },
-        { label: 'TP Price', className: 'text-right' }, { label: 'TP %', className: 'text-right' },
-        { label: 'Confidence', className: 'text-center' }, { label: 'Reason' }, { label: 'Added At' },
-      ],
-      rows: rows || [],
-      rowRenderer: (r) => `
-        <td class="font-medium">${esc(r.symbol)}</td>
-        <td class="num">${fmtMoney(r.entry_price, 4)}</td>
-        <td class="num text-green">${fmtMoney(r.tp_price, 4)}</td>
-        <td class="num text-green">${r.tp_pct == null ? '–' : fmtPct(r.tp_pct)}</td>
-        <td class="text-center">${r.confidence == null ? '–' : esc(r.confidence) + '%'}</td>
-        <td>${esc(r.reason)}</td>
-        <td>${esc(fmtDate(r.added_at))}</td>
-      `,
-      emptyMsg: 'No active signals.',
+  api.checkSession().then(function (user) {
+    if (!user) { location.replace('./login.html?next=signals.html'); return; }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('signals.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
     });
-  } catch (e) {
-    document.getElementById('signals-table').innerHTML = '<div class="empty">Failed to load active signals.</div>';
-  }
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.startHealth();
 
-  // Load funnel & near misses
-  try {
-    const funnel = await fetchJson('funnel.json');
-    if (funnel) {
-      if (funnel.cycles && funnel.cycles.length > 0) {
-        document.getElementById('funnel-bars').innerHTML = funnel.cycles.slice(0, 15).map(c => `
-          <div class="funnel-row">
-            <div>
-              <span class="font-medium">Cycle #${esc(c.cycle_id || '—')}</span>
-              <span class="muted" style="margin-left:.5rem">${esc(c.started_at || '')}</span>
-            </div>
-            <div class="funnel-nums">
-              <span>Scanned: <b class="text-indigo">${c.scanned || 0}</b></span>
-              <span>Prefiltered: <b class="text-indigo">${c.prefiltered || 0}</b></span>
-              <span>Macro Pass: <b class="text-green">${c.macro_pass_count || 0}</b></span>
-              <span>Gate4 Rejects: <b class="text-red">${c.gate4_rejects || 0}</b></span>
-              <span>Signals: <b class="text-green">${c.signals || 0}</b></span>
-            </div>
-          </div>
-        `).join('');
-      } else {
-        document.getElementById('funnel-bars').innerHTML = '<div class="empty">No cycle funnel records available.</div>';
-      }
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
 
-      if (funnel.near_misses && funnel.near_misses.length > 0) {
-        document.getElementById('near-misses-table').innerHTML = buildTable({
-          columns: [
-            { label: 'Symbol' }, { label: 'Score', className: 'text-center' },
-            { label: 'Passed', className: 'text-center' }, { label: 'Missing Criteria' }, { label: 'Created At' },
-          ],
-          rows: funnel.near_misses.slice(0, 30),
-          rowRenderer: (n) => `
-            <td class="font-medium">${esc(n.symbol)}</td>
-            <td class="text-center num">${esc(n.score)}</td>
-            <td class="text-center text-green">${esc(n.passed)}</td>
-            <td class="muted">${esc(typeof n.missing === 'string' ? n.missing : JSON.stringify(n.missing))}</td>
-            <td>${esc(fmtDate(n.created_at))}</td>
-          `,
-          emptyMsg: 'No near-misses recorded.',
+    var main = document.getElementById('workspace-main');
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Signals</h1>' +
+    '    <p class="page-subtitle">Live signal events and AI verdicts streamed via SSE through the BFF proxy.</p>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="card">' +
+    '  <div class="card-body">' +
+    '    <div id="signal-feed" class="feed">' +
+    '      <p class="feed-empty">Connecting to live signal feed…</p>' +
+    '    </div>' +
+    '  </div>' +
+    '</div>';
+
+    var feed = document.getElementById('signal-feed');
+
+    function pushFeed(data) {
+      if (!data) return;
+      var seed = feed.querySelector('.feed-empty');
+      if (seed) seed.remove();
+      var div = document.createElement('div');
+      div.className = 'feed-item';
+      div.innerHTML = '' +
+        '<div>' +
+        '<span class="feed-symbol">' + esc(data.symbol || '—') + '</span>' +
+        '<span class="badge badge-ignored" style="margin-left:0.4rem">' + esc(data.decision || data.gate || 'SIGNAL') + '</span>' +
+        '<div class="feed-reason">' + esc(data.ai_reasoning || data.message || '') + '</div>' +
+        '</div>' +
+        '<span class="feed-time">' + esc(data.ts || api.fmtDate(data.timestamp) || '') + '</span>';
+      feed.prepend(div);
+      while (feed.children.length > 50) feed.removeChild(feed.lastChild);
+    }
+
+    // Initial snapshot
+    try {
+      api.fetchLive('signals/live').then(function (live) {
+        var items = (live && live.recent_ai) || [];
+        if (items.length) {
+          feed.innerHTML = '';
+          items.slice(0, 20).forEach(pushFeed);
+        } else if (live && live.open && live.open.length) {
+          feed.innerHTML = '';
+          live.open.slice(0, 20).forEach(function (t) {
+            pushFeed({
+              symbol: t.symbol,
+              decision: t.gate || 'OPEN',
+              ai_reasoning: t.ai_reasoning,
+              ts: t.date
+            });
+          });
+        }
+      }).catch(function () { /* keep placeholder */ });
+    } catch (e) { /* keep placeholder */ }
+
+    api.connectSSE(function (type, data) {
+      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
+        pushFeed({
+          symbol: data.symbol,
+          decision: data.gate || data.component,
+          ai_reasoning: data.message,
+          ts: data.timestamp
         });
       }
-    }
-  } catch (e) {
-    document.getElementById('funnel-bars').innerHTML = '<div class="empty">Failed to load funnel metrics.</div>';
-  }
-
-  // Load recent logs into terminal buffer
-  try {
-    const recentLogs = await fetchLive('logs/recent?limit=150', 3000);
-    if (recentLogs && recentLogs.lines) {
-      const consoleEl = document.getElementById('live-log-console');
-      recentLogs.lines.forEach(l => {
-        window.logBuffer.push(l);
-        appendTerminalLine(consoleEl, l, true);
-      });
-      consoleEl.scrollTop = consoleEl.scrollHeight;
-    }
-  } catch (e) {
-    // fallback to static or empty
-  }
-
-  // Connect SSE for live logs
-  try {
-    connectSSE((type, data) => {
-      if (type === 'log_line' || data.message) {
-        window.logBuffer.push(data);
-        if (window.logBuffer.length > 500) window.logBuffer.shift();
-
-        const symFilter = (document.getElementById('log-filter-symbol').value || '').toUpperCase();
-        const gateFilter = (document.getElementById('log-filter-gate').value || '').toUpperCase();
-        const lvlFilter = document.getElementById('log-filter-level').value;
-
-        const sym = (data.symbol || '').toUpperCase();
-        const gate = (data.gate || '').toUpperCase();
-        const lvl = (data.level || 'INFO').toUpperCase();
-
-        if (symFilter && !sym.includes(symFilter)) return;
-        if (gateFilter && !gate.includes(gateFilter)) return;
-        if (lvlFilter !== 'ALL' && lvl !== lvlFilter) return;
-
-        const consoleEl = document.getElementById('live-log-console');
-        appendTerminalLine(consoleEl, data, window.logsPaused);
-      }
+      if (data && data.symbol && (data.decision || data.ai_reasoning)) pushFeed(data);
     });
-  } catch (e) { /* ignore */ }
+
+    function esc(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  });
 })();
 </script>
 </body>

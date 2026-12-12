@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
+</head>
+<body>
+<div id="workspace-root"></div>
+
+<script src="./static/js/app.js?v=4"></script>
+<script>
+(function () {
+  'use strict';
+
+  // Require a valid session before rendering the workspace.
+  api.checkSession().then(function (user) {
+    if (!user) {
+      location.replace('./login.html?next=dashboard.html');
+      return;
+    }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('dashboard.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
+    });
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.initTicker();
+    api.startHealth();
+
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
+
+    renderDashboard();
+  });
+
+  async function renderDashboard() {
+    var main = document.getElementById('workspace-main');
+    if (!main) return;
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Dashboard</h1>' +
+    '    <p class="page-subtitle">Live telemetry and realized trading performance. Data source: live API via BFF proxy.</p>' +
+    '  </div>' +
+    '  <div id="health-metrics" class="flex gap-2"></div>' +
+    '</div>' +
+
+    '<div id="kpis" class="kpi-grid"></div>' +
+
+    '<div class="card">' +
+    '  <div class="card-header">' +
+    '    <h2>Real-Time Signal &amp; AI Verdict Feed</h2>' +
+    '    <span class="muted">SSE via BFF proxy</span>' +
+    '  </div>' +
+    '  <div id="live-signal-feed" class="feed">' +
+    '    <p class="feed-empty">Connecting to live signal feed…</p>' +
+    '  </div>' +
+    '</div>' +
+
+    '<div class="card">' +
+    '  <div class="card-header">' +
+    '    <h2>Recent Realized Trades</h2>' +
+    '    <a href="./trades.html" class="view-all">View all trades &rarr;</a>' +
+    '  </div>' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="recent-trades"></div>' +
+    '  </div>' +
+    '</div>' +
+
+    '<div class="card">' +
+    '  <div class="card-header"><h2>Method Performance</h2></div>' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="methods"></div>' +
+    '  </div>' +
+    '</div>';
+
+    // Load KPIs + tables.
+    try {
+      var d = await api.fetchJson('overall.json');
+      var total = Number(d.total || 0);
+      var wins = Number(d.wins || 0);
+      var losses = Number(d.losses || 0);
+      var winRate = d.win_rate != null ? Number(d.win_rate) : (total ? (wins / total) * 100 : 0);
+      var openCount = d.open_positions != null ? d.open_positions : 0;
+      var unrealized = d.avg_unrealized_pnl != null ? d.avg_unrealized_pnl : d.open_unrealized_pnl;
+      var unrealizedText = unrealized == null ? '—' : api.fmtPct(unrealized, 2);
+      var cancel = d.manual_cancel || {};
+
+      document.getElementById('kpis').innerHTML = api.renderKpis([
+        { label: 'Realized Trades', value: api.fmtNum(total), color: 'text-indigo', sub: 'TP / SL outcomes' },
+        { label: 'Win Rate', value: api.fmtPct(winRate), color: wins >= losses ? 'text-green' : 'text-red', sub: wins + ' wins • ' + losses + ' losses' },
+        { label: 'Avg Profit / Loss', value: api.fmtPct(d.avg_profit, 2), color: Number(d.avg_profit) >= 0 ? 'text-green' : 'text-red', sub: 'Total: ' + api.fmtPct(d.total_profit, 2) },
+        { label: 'Open Positions', value: api.fmtNum(openCount), color: 'text-amber', sub: 'Unrealized PnL: ' + unrealizedText },
+        { label: 'Signals / Cycle', value: api.fmtNum(d.signals_per_cycle, 2), color: 'text-indigo', sub: 'Telemetry frequency' },
+        { label: 'Manual Cancels', value: api.fmtNum(cancel.count), color: 'text-red', sub: 'Avg PnL: ' + (cancel.avg_pnl == null ? '—' : api.fmtPct(cancel.avg_pnl, 2)) },
+      ]);
+    } catch (e) {
+      console.error('KPI load failed', e);
+    }
+
+    // Recent trades
+    try {
+      var recent = await api.fetchJson('trades_realized.json');
+      var recent5 = (recent || []).slice(0, 6);
+      document.getElementById('recent-trades').innerHTML = api.buildTable({
+        columns: [
+          { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
+          { label: 'Status' }, { label: 'Profit', className: 'text-right' }, { label: 'Outcome' },
+        ],
+        rows: recent5,
+        rowRenderer: function (r) {
+          return '<td>' + esc(api.fmtDate(r.date)) + '</td>' +
+            '<td class="font-medium">' + esc(r.symbol) + '</td>' +
+            '<td>' + esc(r.method || '–') + '</td>' +
+            '<td>' + api.badgeForStatus(r.status) + '</td>' +
+            '<td class="num ' + api.pnlClass(r.profit_pct) + '">' + api.fmtMoney(r.profit_pct) + '%</td>' +
+            '<td>' + api.badgeForOutcome(r.outcome) + '</td>';
+        },
+        emptyMsg: 'No realized trades yet.',
+      });
+    } catch (e) {
+      console.error('Recent trades load failed', e);
+    }
+
+    // Methods
+    try {
+      var methods = await api.fetchJson('methods.json');
+      document.getElementById('methods').innerHTML = api.buildTable({
+        columns: [
+          { label: 'Method' }, { label: 'Trades', className: 'text-center' }, { label: 'Win Rate', className: 'text-center' },
+          { label: 'Avg Profit', className: 'text-right' }, { label: 'Total Profit', className: 'text-right' },
+        ],
+        rows: methods || [],
+        rowRenderer: function (r) {
+          return '<td class="font-medium">' + esc(r.method || '–') + '</td>' +
+            '<td class="text-center">' + api.fmtNum(r.count) + '</td>' +
+            '<td class="text-center ' + (Number(r.win_rate) >= 80 ? 'text-green' : '') + '">' + api.fmtPct(r.win_rate) + '</td>' +
+            '<td class="num ' + api.pnlClass(r.avg_profit) + '">' + api.fmtMoney(r.avg_profit) + '%</td>' +
+            '<td class="num ' + api.pnlClass(r.total_profit) + '">' + api.fmtMoney(r.total_profit) + '%</td>';
+        },
+        emptyMsg: 'No method data yet.',
+      });
+    } catch (e) {
+      console.error('Methods load failed', e);
+    }
+
+    // Live signal feed via SSE
+    var feed = document.getElementById('live-signal-feed');
+    function pushFeed(data) {
+      if (!data) return;
+      var seed = feed.querySelector('.feed-empty');
+      if (seed) seed.remove();
+      var div = document.createElement('div');
+      div.className = 'feed-item';
+      div.innerHTML = '' +
+        '<div>' +
+        '<span class="feed-symbol">' + esc(data.symbol || '—') + '</span>' +
+        '<span class="badge badge-ignored" style="margin-left:0.4rem">' + esc(data.decision || data.gate || 'SIGNAL') + '</span>' +
+        '<div class="feed-reason">' + esc(data.ai_reasoning || data.message || '') + '</div>' +
+        '</div>' +
+        '<span class="feed-time">' + esc(data.ts || api.fmtDate(data.timestamp) || '') + '</span>';
+      feed.prepend(div);
+      while (feed.children.length > 25) feed.removeChild(feed.lastChild);
+    }
+
+    // Initial live signal snapshot
+    try {
+      api.fetchLive('signals/live').then(function (live) {
+        var items = (live && live.recent_ai) || [];
+        if (items.length) {
+          feed.innerHTML = '';
+          items.slice(0, 12).forEach(pushFeed);
+        } else if (live && live.open && live.open.length) {
+          feed.innerHTML = '';
+          live.open.slice(0, 12).forEach(function (t) {
+            pushFeed({
+              symbol: t.symbol,
+              decision: t.gate || 'OPEN',
+              ai_reasoning: t.ai_reasoning,
+              ts: t.date
+            });
+          });
+        }
+      }).catch(function () { /* keep placeholder */ });
+    } catch (e) { /* keep placeholder */ }
+
+    api.connectSSE(function (type, data) {
+      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
+        pushFeed({
+          symbol: data.symbol,
+          decision: data.gate || data.component,
+          ai_reasoning: data.message,
+          ts: data.timestamp
+        });
+      }
+      if (data && data.symbol && (data.decision || data.ai_reasoning)) pushFeed(data);
+    });
+  }
+
+  function esc(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+})();
+</script>
+</body>
+</html>

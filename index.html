@@ -4,294 +4,56 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=3">
+<title>ML Signal Validator — Pre-Pump Signal Validation</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-
-<!-- ========================================================================
-     LANDING PAGE — shown to unauthenticated visitors.
-     No live /api/* or SSE calls are made in this state.
-     ======================================================================== -->
-<div id="landing-page" class="landing">
+<div class="landing">
   <div class="landing-hero">
     <h1>ML Signal Validator</h1>
-    <p>Pre-pump scanner telemetry dashboard for Coinbase USDC pairs. Read-only REST + SSE API with bearer-token auth, per-IP rate limiting, brute-force protection, and secret redaction in logs.</p>
+    <p>Pre-pump scanner telemetry for Coinbase USDC pairs. Live REST + SSE API, bearer-auth backend, per-IP rate limiting, brute-force protection, and secret redaction in logs. Built on Cloudflare Pages + D1 with Fly.io backend.</p>
+    <div class="landing-cta">
+      <a href="./login.html" class="btn">Get started</a>
+      <a href="./register.html" class="btn btn-outline">Create account</a>
+    </div>
   </div>
 
   <div class="landing-grid">
     <div class="landing-card">
-      <h3>Architecture</h3>
+      <h3>🔐 Secure Authentication</h3>
       <ul>
-        <li><strong>Scanner:</strong> Coinbase pre-pump detector (5 gates, mega-score, dual thresholds)</li>
-        <li><strong>Telemetry API:</strong> Read-only aiohttp REST + SSE on Fly.io (<code>coinbase-bot.fly.dev</code>)</li>
-        <li><strong>Data store:</strong> SQLite opened read-only (<code>mode=ro</code>, <code>query_only=ON</code>)</li>
-        <li><strong>Frontend:</strong> Vanilla JS + Cloudflare Pages static hosting</li>
+        <li>Email + password with PBKDF2-SHA256 (100k iterations)</li>
+        <li>Email verification via Gmail API</li>
+        <li>Google OAuth (one-click sign-in)</li>
+        <li>HttpOnly session cookies — no tokens in localStorage</li>
+        <li>HMAC-signed identity forwarded to backend</li>
       </ul>
     </div>
 
     <div class="landing-card">
-      <h3>Security Controls</h3>
+      <h3>📡 Live Telemetry</h3>
       <ul>
-        <li>Bearer token + <code>?token=</code> auth (<code>hmac.compare_digest</code>)</li>
-        <li>Fail-closed 503 when <code>TELEMETRY_API_TOKEN</code> is unset</li>
-        <li>Per-IP rate limiting (<code>429</code> + <code>Retry-After</code>)</li>
-        <li>Brute-force IP blocking (5 min after repeated auth failures)</li>
-        <li>SSE connection caps (per-IP + global)</li>
-        <li>Strict CORS allowlist — no wildcard fallback</li>
-        <li>Token redaction in logs; <code>nosniff</code> + <code>no-store</code> headers</li>
+        <li>Real-time signal &amp; AI verdict feed (SSE)</li>
+        <li>Live market tickers (BTC-USDC, ETH-USDC)</li>
+        <li>Realized &amp; unrealized PnL tracking</li>
+        <li>Method performance &amp; win rates</li>
+        <li>Open positions dashboard</li>
+      </ul>
+    </div>
+
+    <div class="landing-card">
+      <h3>🏗️ Architecture</h3>
+      <ul>
+        <li><strong>Frontend:</strong> Vanilla JS + Cloudflare Pages (static)</li>
+        <li><strong>Edge auth:</strong> Cloudflare Pages Functions + D1</li>
+        <li><strong>Backend:</strong> aiohttp on Fly.io (read-only SQLite)</li>
+        <li><strong>BFF proxy:</strong> Session-enforced, HMAC-verified telemetry</li>
+        <li><strong>Scan:</strong> 5-gate pre-pump detector, mega-score, dual thresholds</li>
       </ul>
     </div>
   </div>
-
-  <div class="landing-signin">
-    <div class="auth-card" style="max-width:440px;margin:0 auto;">
-      <h2>🔐 Admin Sign-In / Token Unlock</h2>
-      <p class="auth-sub">Enter your API token to unlock the Admin Dashboard and live telemetry.</p>
-      <form id="landing-signin-form">
-        <div class="auth-field">
-          <label for="landing-token-input">API Token</label>
-          <input type="password" id="landing-token-input" placeholder="Paste your admin token…" required>
-        </div>
-        <div style="display:flex;gap:0.5rem;margin-top:0.25rem;">
-          <button type="submit" id="landing-signin-btn" class="btn">Unlock Dashboard</button>
-        </div>
-        <div id="landing-auth-error" class="auth-error">Invalid token or API unreachable. Try again.</div>
-        <p class="auth-hint">Tip: you can also bootstrap with <code>index.html#token=YOUR_TOKEN</code></p>
-      </form>
-    </div>
-  </div>
 </div>
 
-<!-- ========================================================================
-     ADMIN DASHBOARD — shown only after a valid token is verified.
-     ======================================================================== -->
-<div class="container page" id="admin-dashboard" style="display:none;">
-  <div class="page-head">
-    <div>
-      <h1>Dashboard</h1>
-      <p class="subtitle">Live telemetry and realized trading performance. Data source: <strong>live API first</strong>, exported snapshot fallback.</p>
-    </div>
-  </div>
-
-  <div id="health-metrics" class="metrics-row"></div>
-  <div id="kpis" class="kpi-grid"></div>
-
-  <div class="card">
-    <div class="card-header">
-      <h2>Real-Time Signal &amp; AI Verdict Feed</h2>
-      <span class="muted">SSE /api/stream</span>
-    </div>
-    <div id="live-signal-feed" class="feed">
-      <p class="feed-empty">Waiting for live signal events…</p>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <h2>Recent Trades</h2>
-      <a href="./trades.html" class="view-all">View all trades &rarr;</a>
-    </div>
-    <div class="card-body">
-      <div class="table-wrap" id="recent-trades"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header"><h2>Method Performance</h2></div>
-    <div class="card-body">
-      <div class="table-wrap" id="methods"></div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=3"></script>
-<script>
-(function () {
-  var landing = document.getElementById('landing-page');
-  var dashboard = document.getElementById('admin-dashboard');
-
-  function showLanding() {
-    landing.style.display = '';
-    dashboard.style.display = 'none';
-
-    var form = document.getElementById('landing-signin-form');
-    var errorEl = document.getElementById('landing-auth-error');
-    var btn = document.getElementById('landing-signin-btn');
-    var input = document.getElementById('landing-token-input');
-    if (form) {
-      form.onsubmit = function (e) {
-        e.preventDefault();
-        var token = input ? input.value.trim() : '';
-        if (!token) return;
-        btn.disabled = true;
-        btn.textContent = 'Verifying…';
-        if (errorEl) errorEl.style.display = 'none';
-        api.verifyToken(token, function (ok) {
-          btn.disabled = false;
-          btn.textContent = 'Unlock Dashboard';
-          if (ok) {
-            api.setAuthToken(token);
-            location.reload();
-          } else {
-            if (errorEl) errorEl.style.display = 'block';
-          }
-        });
-      };
-    }
-  }
-
-  function showDashboard() {
-    landing.style.display = 'none';
-    dashboard.style.display = '';
-
-    document.getElementById('navbar').innerHTML = api.renderNavbar('index.html');
-
-    try {
-      api.fetchJson('overall.json').then(function (overall) {
-        return api.fetchJson('methods.json').then(function (methods) {
-          return api.fetchJson('trades_realized.json').then(function (recent) {
-            return api.fetchJson('open_trades.json').catch(function () { return []; }).then(function (openTrades) {
-              return { overall: overall, methods: methods, recent: recent, openTrades: openTrades };
-            });
-          });
-        });
-      }).then(function (d) {
-        var overall = d.overall, methods = d.methods, recent = d.recent, openTrades = d.openTrades;
-        var total = Number(overall.total || 0);
-        var wins = Number(overall.wins || 0);
-        var losses = Number(overall.losses || 0);
-        var winRate = overall.win_rate != null ? Number(overall.win_rate) : (total ? (wins / total) * 100 : 0);
-        var openCount = overall.open_positions != null ? overall.open_positions : (openTrades || []).length;
-        var unrealized = overall.avg_unrealized_pnl != null ? overall.avg_unrealized_pnl : overall.open_unrealized_pnl;
-        var unrealizedText = unrealized == null ? '—' : api.fmtPct(unrealized, 2);
-        var cancel = overall.manual_cancel || {};
-
-        document.getElementById('kpis').innerHTML = api.renderKpis([
-          { label: 'Realized Trades', value: api.fmtNum(total), color: 'text-indigo', sub: 'TP / SL outcomes' },
-          { label: 'Win Rate', value: api.fmtPct(winRate), color: wins >= losses ? 'text-green' : 'text-red', sub: wins + ' wins • ' + losses + ' losses' },
-          { label: 'Avg Profit / Loss', value: api.fmtPct(overall.avg_profit, 2), color: Number(overall.avg_profit) >= 0 ? 'text-green' : 'text-red', sub: 'Total: ' + api.fmtPct(overall.total_profit, 2) },
-          { label: 'Open Positions', value: api.fmtNum(openCount), color: 'text-amber', sub: 'Unrealized PnL: ' + unrealizedText },
-          { label: 'Signals / Cycle', value: api.fmtNum(overall.signals_per_cycle, 2), color: 'text-indigo', sub: 'Telemetry frequency' },
-          { label: 'Manual Cancels', value: api.fmtNum(cancel.count), color: 'text-red', sub: 'Avg PnL: ' + (cancel.avg_pnl == null ? '—' : api.fmtPct(cancel.avg_pnl, 2)) },
-        ]);
-
-        var recent5 = (recent || []).slice(0, 6);
-        document.getElementById('recent-trades').innerHTML = api.buildTable({
-          columns: [
-            { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
-            { label: 'Status' }, { label: 'Profit', className: 'text-right' }, { label: 'Outcome' },
-          ],
-          rows: recent5,
-          rowRenderer: function (r) {
-            return '<td>' + esc(api.fmtDate(r.date)) + '</td>' +
-              '<td class="font-medium">' + esc(r.symbol) + '</td>' +
-              '<td>' + esc(r.method || '–') + '</td>' +
-              '<td>' + api.badgeForStatus(r.status) + '</td>' +
-              '<td class="num ' + api.pnlClass(r.profit_pct) + '">' + api.fmtMoney(r.profit_pct) + '%</td>' +
-              '<td>' + api.badgeForOutcome(r.outcome) + '</td>';
-          },
-          emptyMsg: 'No realized trades yet.',
-        });
-
-        document.getElementById('methods').innerHTML = api.buildTable({
-          columns: [
-            { label: 'Method' }, { label: 'Trades', className: 'text-center' }, { label: 'Win Rate', className: 'text-center' },
-            { label: 'Avg Profit', className: 'text-right' }, { label: 'Total Profit', className: 'text-right' },
-          ],
-          rows: methods || [],
-          rowRenderer: function (r) {
-            return '<td class="font-medium">' + esc(r.method || '–') + '</td>' +
-              '<td class="text-center">' + api.fmtNum(r.count) + '</td>' +
-              '<td class="text-center ' + (Number(r.win_rate) >= 80 ? 'text-green' : '') + '">' + api.fmtPct(r.win_rate) + '</td>' +
-              '<td class="num ' + api.pnlClass(r.avg_profit) + '">' + api.fmtMoney(r.avg_profit) + '%</td>' +
-              '<td class="num ' + api.pnlClass(r.total_profit) + '">' + api.fmtMoney(r.total_profit) + '%</td>';
-          },
-          emptyMsg: 'No method data yet.',
-        });
-      }).catch(function (e) {
-        console.error('Dashboard load failed', e);
-      });
-    } catch (e) {
-      console.error('Dashboard load failed', e);
-    }
-
-    // Live signal & AI verdict feed.
-    var feed = document.getElementById('live-signal-feed');
-    function pushFeed(data) {
-      if (!data) return;
-      var seed = feed.querySelector('.feed-empty');
-      if (seed) seed.remove();
-      var div = document.createElement('div');
-      div.className = 'feed-item';
-      div.innerHTML = '' +
-        '<div>' +
-        '<span class="feed-symbol">' + esc(data.symbol || '—') + '</span>' +
-        '<span class="badge badge-ignored" style="margin-left:0.4rem">' + esc(data.decision || data.gate || 'SIGNAL') + '</span>' +
-        '<div class="feed-reason">' + esc(data.ai_reasoning || data.message || '') + '</div>' +
-        '</div>' +
-        '<span class="feed-time">' + esc(data.ts || api.fmtDate(data.timestamp) || '') + '</span>';
-      feed.prepend(div);
-      while (feed.children.length > 25) feed.removeChild(feed.lastChild);
-    }
-
-    try {
-      api.fetchLive('signals/live').then(function (live) {
-        var items = (live && live.recent_ai) || [];
-        if (items.length) {
-          feed.innerHTML = '';
-          items.slice(0, 12).forEach(pushFeed);
-        } else if (live && live.open && live.open.length) {
-          feed.innerHTML = '';
-          live.open.slice(0, 12).forEach(function (t) {
-            pushFeed({
-              symbol: t.symbol,
-              decision: t.gate || 'OPEN',
-              ai_reasoning: t.ai_reasoning,
-              ts: t.date
-            });
-          });
-        }
-      }).catch(function () {
-        // keep placeholder
-      });
-    } catch (e) { /* keep placeholder */ }
-
-    api.connectSSE(function (type, data) {
-      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
-        pushFeed({
-          symbol: data.symbol,
-          decision: data.gate || data.component,
-          ai_reasoning: data.message,
-          ts: data.timestamp
-        });
-      }
-      if (data && data.symbol && (data.decision || data.ai_reasoning)) pushFeed(data);
-    });
-  }
-
-  function esc(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  // Decide landing vs dashboard. A stored / #token bootstrapped token must be
-  // verified against /api/overview before unlocking the admin dashboard.
-  if (api.isAuthenticated()) {
-    api.verifyToken(api.getAuthToken(), function (ok) {
-      if (ok) showDashboard();
-      else { api.setAuthToken(null); showLanding(); }
-    });
-  } else {
-    showLanding();
-  }
-})();
-</script>
+<script src="./static/js/app.js?v=4"></script>
 </body>
 </html>

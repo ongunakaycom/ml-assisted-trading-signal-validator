@@ -3,61 +3,95 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>Symbols – ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=2">
+<title>Symbols — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=4">
 </head>
 <body>
-<div id="navbar"></div>
-<div class="container page">
-  <div class="page-head">
-    <div>
-      <h1>Symbols</h1>
-      <p class="subtitle">Performance aggregated by traded symbol (base symbol).</p>
-    </div>
-  </div>
+<div id="workspace-root"></div>
 
-  <div class="card">
-    <div class="card-body">
-      <div class="table-wrap" id="symbols-table"><div class="empty">Loading symbol statistics…</div></div>
-    </div>
-  </div>
-</div>
-
-<script src="./static/js/app.js?v=2"></script>
+<script src="./static/js/app.js?v=4"></script>
 <script>
-(async () => {
-  if (!api.isAuthenticated()) {
-    document.getElementById('navbar').innerHTML = api.renderNavbar('symbols.html');
-    api.showAuthGate(true);
-    return;
-  }
-  document.getElementById('navbar').innerHTML = api.renderNavbar('symbols.html');
-  try {
-    const rows = await fetchJson('symbols.json');
-    document.getElementById('symbols-table').innerHTML = buildTable({
-      columns: [
-        { label: 'Symbol' }, { label: 'Total', className: 'text-center' },
-        { label: 'Wins', className: 'text-center' }, { label: 'Losses', className: 'text-center' },
-        { label: 'Win Rate', className: 'text-center' }, { label: 'Avg Profit', className: 'text-right' },
-        { label: 'Total Profit', className: 'text-right' }, { label: 'Last Trade' },
-      ],
-      rows: rows || [],
-      rowRenderer: (r) => `
-        <td class="font-medium">${esc(r.symbol)}</td>
-        <td class="text-center">${fmtNum(r.total)}</td>
-        <td class="text-center text-green">${fmtNum(r.wins)}</td>
-        <td class="text-center text-red">${fmtNum(r.losses)}</td>
-        <td class="text-center ${Number(r.win_rate) >= 80 ? 'text-green font-medium' : ''}">${fmtPct(r.win_rate)}</td>
-        <td class="num ${pnlClass(r.avg_profit)}">${fmtMoney(r.avg_profit)}%</td>
-        <td class="num ${pnlClass(r.total_profit)}">${fmtMoney(r.total_profit)}%</td>
-        <td>${esc(fmtDate(r.last_trade))}</td>
-      `,
-      emptyMsg: 'No symbol statistics found.',
+(function () {
+  'use strict';
+
+  api.checkSession().then(function (user) {
+    if (!user) { location.replace('./login.html?next=symbols.html'); return; }
+    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('symbols.html') +
+      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
+    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
+      e.preventDefault(); api.logout(); location.replace('./login.html');
     });
-  } catch (e) {
-    document.getElementById('symbols-table').innerHTML = '<div class="empty">Failed to load symbols: ' + esc(e.message) + '</div>';
-  }
+    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
+    api.setTheme(api.getTheme());
+    api.startHealth();
+
+    var btnToggle = document.getElementById('btn-toggle-sidebar');
+    var backdrop = document.getElementById('sidebar-backdrop');
+    var sidebar = document.querySelector('.sidebar');
+    if (btnToggle && backdrop && sidebar) {
+      btnToggle.style.display = 'inline-flex';
+      btnToggle.addEventListener('click', function () {
+        var open = document.body.classList.toggle('sidebar-open');
+        backdrop.classList.toggle('open', open);
+      });
+      backdrop.addEventListener('click', function () {
+        document.body.classList.remove('sidebar-open');
+        backdrop.classList.remove('open');
+      });
+    }
+
+    var main = document.getElementById('workspace-main');
+    main.innerHTML = '' +
+    '<div class="page-header">' +
+    '  <div>' +
+    '    <h1>Symbols</h1>' +
+    '    <p class="page-subtitle">Per-symbol trade statistics aggregated from realized trades.</p>' +
+    '  </div>' +
+    '</div>' +
+    '<div class="card">' +
+    '  <div class="card-body">' +
+    '    <div class="table-wrap" id="symbols-table"><div class="empty">Loading symbol data…</div></div>' +
+    '  </div>' +
+    '</div>';
+
+    (async function () {
+      try {
+        var rows = await api.fetchJson('symbols.json');
+        document.getElementById('symbols-table').innerHTML = api.buildTable({
+          columns: [
+            { label: 'Symbol' }, { label: 'Total', className: 'text-center' },
+            { label: 'Wins', className: 'text-center' }, { label: 'Losses', className: 'text-center' },
+            { label: 'Win Rate', className: 'text-center' }, { label: 'Avg Profit', className: 'text-right' },
+            { label: 'Total Profit', className: 'text-right' }, { label: 'Last Trade', className: 'text-center' },
+          ],
+          rows: rows || [],
+          rowRenderer: function (r) {
+            return '<td class="font-medium">' + esc(r.symbol) + '</td>' +
+              '<td class="text-center">' + api.fmtNum(r.total) + '</td>' +
+              '<td class="text-center text-green">' + api.fmtNum(r.wins) + '</td>' +
+              '<td class="text-center text-red">' + api.fmtNum(r.losses) + '</td>' +
+              '<td class="text-center">' + api.fmtPct(r.win_rate) + '</td>' +
+              '<td class="num ' + api.pnlClass(r.avg_profit) + '">' + api.fmtMoney(r.avg_profit) + '%</td>' +
+              '<td class="num ' + api.pnlClass(r.total_profit) + '">' + api.fmtMoney(r.total_profit) + '%</td>' +
+              '<td class="text-center">' + esc(api.fmtDate(r.last_trade)) + '</td>';
+          },
+          emptyMsg: 'No symbol data yet.',
+        });
+      } catch (e) {
+        document.getElementById('symbols-table').innerHTML = '<div class="empty">Failed to load symbol data: ' + esc(e.message) + '</div>';
+      }
+    })();
+
+    function esc(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  });
 })();
 </script>
 </body>
