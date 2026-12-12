@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r .nojekyll index.html trades.html open-trades.html signals.html \
-            symbols.html blacklist.html shadow.html performance.html static README.md _site/
+            symbols.html blacklist.html performance.html static README.md _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
