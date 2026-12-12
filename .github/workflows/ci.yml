@@ -42,8 +42,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Pages site
         run: python scripts/build_pages.py
+      - name: Check for Cloudflare Pages deploy token
+        id: check-cf-token
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Cloudflare Pages deploy: CLOUDFLARE_API_TOKEN is not set in this repository."
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Deploy to Cloudflare Pages
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        if: ${{ steps.check-cf-token.outputs.has_token == 'true' }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
