@@ -139,7 +139,7 @@
             losses: Number(r.losses || 0),
             win_rate: Number(r.win_rate || 0),
             avg_profit: avg,
-            total_profit: round(avg * total, 2),
+            total_profit: r.total_pnl != null ? Number(r.total_pnl) : round(avg * total, 2),
             open_positions: o.open_positions || 0,
             open_unrealized_pnl: o.open_unrealized_pnl,
             signals_per_cycle: o.signals_per_cycle,
@@ -158,7 +158,7 @@
 
       case 'trades_realized.json':
         return liveTrades().then(function (rows) {
-          return rows.filter(function (t) { return t.profit_pct != null; });
+          return rows.filter(function (t) { return t.outcome === 'win' || t.outcome === 'loss'; });
         });
 
       case 'trades.json':
@@ -219,7 +219,9 @@
   function normalizeTrade(t) {
     var status = String(t.status || '').toUpperCase();
     var outcome = t.outcome || (status === 'TP_HIT' ? 'win'
-      : (status === 'SL_HIT' || status === 'MANUAL_CANCEL' || status === 'IGNORED_FUTURES') ? 'loss'
+      : (status === 'SL_HIT') ? 'loss'
+      : (status === 'MANUAL_CANCEL') ? 'ignored_test'
+      : (status === 'IGNORED_FUTURES') ? 'ignored_futures'
       : (status === 'OPEN' ? 'open' : ''));
     if (outcome) outcome = String(outcome).toLowerCase();
     return {
@@ -268,6 +270,7 @@
   function aggregateMethods(trades) {
     var map = {};
     trades.forEach(function (t) {
+      if (!isReal(t)) return;
       var key = t.method || 'Unknown';
       if (!map[key]) map[key] = { method: key, count: 0, wins: 0, total_profit: 0, duration: 0 };
       var g = map[key];
@@ -292,6 +295,7 @@
   function aggregateMonthly(trades) {
     var map = {};
     trades.forEach(function (t) {
+      if (!isReal(t)) return;
       var month = String(t.date || '').slice(0, 7) || '—';
       if (!map[month]) map[month] = { month: month, count: 0, wins: 0, total_profit: 0 };
       var g = map[month];
@@ -313,6 +317,7 @@
   function aggregateSymbols(trades) {
     var map = {};
     trades.forEach(function (t) {
+      if (!isReal(t)) return;
       var sym = t.base_symbol || baseSymbol(t.symbol);
       if (!map[sym]) map[sym] = { symbol: sym, total: 0, wins: 0, losses: 0, total_profit: 0, last_trade: '' };
       var g = map[sym];
@@ -341,6 +346,13 @@
     if (o === 'win') return true;
     if (o === 'loss') return false;
     return String(t.status || '').toUpperCase() === 'TP_HIT';
+  }
+
+  // Only TP_HIT / SL_HIT rows are "real" resolved trades. MANUAL_CANCEL and
+  // IGNORED_FUTURES are audit-only and must not inflate trade counts or deflate win rate.
+  function isReal(t) {
+    var o = String(t.outcome || '').toLowerCase();
+    return o === 'win' || o === 'loss';
   }
 
   /* ------------------------------------------------------------------ */
