@@ -463,8 +463,7 @@
       { href: 'signals.html', label: 'Signals' },
       { href: 'performance.html', label: 'Performance' },
       { href: 'symbols.html', label: 'Symbols' },
-      { href: 'blacklist.html', label: 'Blacklist' },
-      { href: 'shadow.html', label: 'Shadow Trades' }
+      { href: 'blacklist.html', label: 'Blacklist' }
     ];
     var links = pages.map(function (p) {
       var active = activePage === p.href ? 'active' : '';

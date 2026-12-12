@@ -99,7 +99,6 @@ def dashboard():
     open_trades = query('SELECT * FROM open_trades ORDER BY date DESC')
     active_signals = query('SELECT * FROM active_signals ORDER BY added_at DESC')
     blacklist_count = one('SELECT COUNT(*) as n FROM blacklist')['n'] if one('SELECT COUNT(*) as n FROM blacklist') else 0
-    shadow_count = one('SELECT COUNT(*) as n FROM shadow_trades')['n'] if one('SELECT COUNT(*) as n FROM shadow_trades') else 0
 
     # last 5 realized trades
     recent = query('''
@@ -119,7 +118,7 @@ def dashboard():
     return render_template('dashboard.html',
                            overall=overall, open_trades=open_trades,
                            active_signals=active_signals, blacklist_count=blacklist_count,
-                           shadow_count=shadow_count, recent=recent, methods=methods)
+                           recent=recent, methods=methods)
 
 
 @app.route('/trades')
@@ -208,12 +207,6 @@ def symbols():
 def blacklist():
     rows = query('SELECT * FROM blacklist ORDER BY symbol')
     return render_template('blacklist.html', rows=rows)
-
-
-@app.route('/shadow')
-def shadow():
-    rows = query('SELECT * FROM shadow_trades ORDER BY created_at DESC')
-    return render_template('shadow.html', rows=rows)
 
 
 if __name__ == '__main__':

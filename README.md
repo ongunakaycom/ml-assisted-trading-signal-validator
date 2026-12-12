@@ -4,7 +4,7 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 
 **[🌐 Live Site](https://ongunakaycom.github.io/ml-assisted-trading-signal-validator/)**
 
-> Dashboard, full trade history, open positions, signals, method performance, symbols, blacklist, and shadow-mode evaluations. Live-first data from `https://coinbase-bot.fly.dev`; falls back to `./static/data/*.json` snapshots.
+> Dashboard, full trade history, open positions, signals, method performance, symbols, blacklist. Live-first data from `https://coinbase-bot.fly.dev`; falls back to `./static/data/*.json` snapshots.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ongunakaycom/ml-assisted-trading-signal-validator/ci.yml?label=CI)](https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/actions/workflows/ci.yml)
 [![GitHub Pages](https://img.shields.io/github/actions/workflow/status/ongunakaycom/ml-assisted-trading-signal-validator/pages.yml?label=Pages)](https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/actions/workflows/pages.yml)
@@ -31,7 +31,6 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 | [Performance](performance.html) | Win rate & profit by method and by month |
 | [Symbols](symbols.html) | Performance aggregated by base symbol |
 | [Blacklist](blacklist.html) | Blocked trading symbols |
-| [Shadow Trades](shadow.html) | Shadow-mode pipeline evaluations |
 
 ---
 
@@ -61,7 +60,7 @@ The Flask app also exposes an SSE proxy for `/api/stream`.
 
 - `overall.json`, `methods.json`, `monthly.json`, `symbols.json`, `counts.json`
 - `trades.json`, `trades_realized.json`, `open_trades.json`, `active_signals.json`
-- `blacklist.json`, `whitelist.json`, `shadow_trades.json`, `funnel.json`
+- `blacklist.json`, `whitelist.json`, `funnel.json`
 
 Run before committing if you want to refresh the offline fallback:
 

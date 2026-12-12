@@ -41,9 +41,6 @@ export('active_signals', 'active_signals.json', order_by='added_at DESC')
 # Blacklist
 export('blacklist', 'blacklist.json', order_by='symbol')
 
-# Shadow trades
-export('shadow_trades', 'shadow_trades.json', order_by='created_at DESC')
-
 # Whitelist
 export('whitelist', 'whitelist.json', order_by='symbol')
 
@@ -119,7 +116,7 @@ print(f'Exported symbols.json ({len(symbols)} symbols)')
 
 # Counts for dashboard KPI cards
 counts = {}
-for t in ['open_trades', 'active_signals', 'blacklist', 'shadow_trades']:
+for t in ['open_trades', 'active_signals', 'blacklist']:
     cur.execute(f'SELECT COUNT(*) as n FROM {t}')
     counts[t] = cur.fetchone()['n']
 with open(os.path.join(OUT_DIR, 'counts.json'), 'w', encoding='utf-8') as f:

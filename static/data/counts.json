@@ -1,6 +1,5 @@
 {
   "open_trades": 1,
   "active_signals": 1,
-  "blacklist": 123,
-  "shadow_trades": 10
+  "blacklist": 123
 }
