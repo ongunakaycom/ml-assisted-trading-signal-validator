@@ -60,7 +60,9 @@ async function hmacSignHex(secret, data) {
 
 export async function onRequest(context) {
   const { request, env } = context;
-  const path = context.params.path || "";
+  // Cloudflare catch-all routes pass the splat as an array; normalize to a path.
+  const rawPath = context.params.path;
+  const path = Array.isArray(rawPath) ? rawPath.join("/") : (rawPath || "");
   const url = new URL(request.url);
 
   // Streaming telemetry is retired: short-circuit at the edge so no client or
