@@ -6,7 +6,6 @@ const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 
 // Upstream paths that require the admin role (all telemetry serves admin dashboard data).
 const ADMIN_PATHS = new Set([
-  "stream",
   "overview",
   "signals/live",
   "trades",
@@ -64,6 +63,12 @@ export async function onRequest(context) {
   const path = context.params.path || "";
   const url = new URL(request.url);
 
+  // Streaming telemetry is retired: short-circuit at the edge so no client or
+  // bot can hold a long-lived connection open through the BFF proxy.
+  if (path === "stream") {
+    return json({ error: "stream_disabled" }, 410);
+  }
+
   // 1. Enforce valid, non-expired session with email_verified === 1.
   const sessionId = getSessionId(request);
   const user = await validateSession(env, sessionId);
@@ -119,7 +124,7 @@ export async function onRequest(context) {
     return json({ error: "upstream_unreachable", message: err.message }, 502);
   }
 
-  // Pass response through (supports SSE text/event-stream streaming).
+  // Pass the REST response through unchanged.
   const responseHeaders = new Headers(upstreamRes.headers);
   responseHeaders.set("Access-Control-Allow-Origin", "*"); // same-origin Pages; harmless
   responseHeaders.set("X-Content-Type-Options", "nosniff");

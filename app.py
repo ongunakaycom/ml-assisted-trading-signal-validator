@@ -1,7 +1,7 @@
 import sqlite3
 import os
 import requests
-from flask import Flask, render_template, request, jsonify, Response, stream_with_context
+from flask import Flask, render_template, request, jsonify, Response
 
 app = Flask(__name__)
 
@@ -63,16 +63,8 @@ def proxy_api(path):
         url += f"?{qs}"
     
     if path == 'stream':
-        # Optional streaming SSE proxy or forward chunked
-        try:
-            req = requests.get(url, stream=True, timeout=5)
-            def generate():
-                for chunk in req.iter_content(chunk_size=1024):
-                    if chunk:
-                        yield chunk
-            return Response(stream_with_context(generate()), content_type=req.headers.get('content-type', 'text/event-stream'))
-        except Exception:
-            return jsonify({'error': 'Live stream unavailable'}), 503
+        # Streaming telemetry is retired platform-wide.
+        return jsonify({'error': 'stream_disabled'}), 410
 
     try:
         resp = requests.get(url, timeout=3.0)
@@ -156,12 +148,6 @@ def trades():
 def open_trades_page():
     rows = query('SELECT * FROM open_trades ORDER BY date DESC')
     return render_template('open_trades.html', trades=rows)
-
-
-@app.route('/signals')
-def signals():
-    rows = query('SELECT * FROM active_signals ORDER BY added_at DESC')
-    return render_template('signals.html', signals=rows)
 
 
 @app.route('/performance')

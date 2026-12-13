@@ -12,10 +12,10 @@
   var state = {
     user: null,
     authRequired: false,
-    sse: null,
     tickerTimer: null,
     healthTimer: null,
     live: false,
+    visibilityBound: false,
   };
 
   /* ---------------------------------------------------------------- helpers */
@@ -311,35 +311,32 @@
     }).sort(function (a, b) { return b.total - a.total; });
   }
 
-  /* --------------------------------------------------------------- SSE */
-  function connectSSE(onEvent) {
-    if (typeof EventSource === 'undefined') return null;
-    if (state.sse) { try { state.sse.close(); } catch (e) {} state.sse = null; }
-    var es = new EventSource(API_BASE + '/stream');
-    state.sse = es;
-    ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'].forEach(function (name) {
-      es.addEventListener(name, function (e) {
-        var data; try { data = JSON.parse(e.data); } catch (err) { data = { message: e.data }; }
-        try { onEvent(name, data); } catch (err) {}
-      });
-    });
-    es.onopen = function () { setLive(true); };
-    es.onerror = function () {
-      setLive(false);
-      if (state.authRequired) { try { es.close(); } catch (e) {} state.sse = null; }
-    };
-    return es;
-  }
+  /* --------------------------------------------- live status (REST only) */
+  // The topbar badge reflects REST freshness from /api/telemetry/overview.
+  // No long-lived connections: poll only while the tab is visible.
   function setLive(v) {
     state.live = v;
     var el = document.getElementById('live-indicator');
     if (el) {
       el.className = 'live-badge ' + (v ? '' : 'connecting');
-      el.innerHTML = '<span class="dot ' + (v ? 'dot-pulse' : '') + '"></span>' + (v ? 'LIVE' : 'CONNECTING');
+      el.innerHTML = '<span class="dot ' + (v ? 'dot-pulse' : '') + '"></span>' + (v ? 'LIVE' : 'OFFLINE');
     }
   }
+  function refreshLiveStatus() {
+    if (state.authRequired) return Promise.resolve(false);
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return Promise.resolve(state.live);
+    }
+    return fetchLive('overview', { timeout: 6000 }).then(function (o) {
+      setLive(true);
+      renderTickers((o && o.tickers) || {});
+      return true;
+    }).catch(function () {
+      setLive(false);
+      return false;
+    });
+  }
   function stopLive() {
-    if (state.sse) { try { state.sse.close(); } catch (e) {} state.sse = null; }
     if (state.tickerTimer) { clearInterval(state.tickerTimer); state.tickerTimer = null; }
     if (state.healthTimer) { clearInterval(state.healthTimer); state.healthTimer = null; }
   }
@@ -403,7 +400,6 @@
   /* --------------------------------------------------------------- icons */
   var ICO = {
     overview: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/></svg>',
-    signals: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
     open: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v5h-5"/></svg>',
     trades: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>',
     perf: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
@@ -426,7 +422,6 @@
 
   var NAV = [
     { key: 'overview', label: 'Overview', href: 'dashboard.html', icon: ICO.overview },
-    { key: 'signals', label: 'Signals', href: 'signals.html', icon: ICO.signals },
     { key: 'open', label: 'Open Positions', href: 'open-trades.html', icon: ICO.open },
     { key: 'trades', label: 'Trade History', href: 'trades.html', icon: ICO.trades },
     { key: 'perf', label: 'Performance', href: 'performance.html', icon: ICO.perf },
@@ -590,12 +585,14 @@
   function initTickers() {
     renderTickers({});
     if (state.tickerTimer) clearInterval(state.tickerTimer);
-    function poll() {
-      if (state.authRequired) return;
-      fetchLive('overview', { timeout: 6000 }).then(function (o) { renderTickers(o.tickers || {}); }).catch(function () {});
+    refreshLiveStatus();
+    state.tickerTimer = setInterval(refreshLiveStatus, 30000);
+    if (!state.visibilityBound) {
+      state.visibilityBound = true;
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refreshLiveStatus();
+      });
     }
-    poll();
-    state.tickerTimer = setInterval(poll, 30000);
   }
 
   /* --------------------------------------------------------------- boot */
@@ -608,7 +605,6 @@
     }
     document.body.innerHTML = renderShell(activeKey);
     mountShell();
-    connectSSE(function () {}); // establishes LIVE indicator
     var content = document.getElementById('app-content');
     try { await renderContent(content, u); }
     catch (e) { content.innerHTML = emptyState('Could not load data', 'The telemetry API is unavailable right now. Please retry shortly.'); }
@@ -620,7 +616,7 @@
     checkSession: checkSession, login: login, register: register, resendVerification: resendVerification,
     logout: logout, user: user, doLogout: doLogout,
     // data
-    fetchLive: fetchLive, fetchMapped: fetchMapped, liveTrades: liveTrades, connectSSE: connectSSE, stopLive: stopLive,
+    fetchLive: fetchLive, fetchMapped: fetchMapped, liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
     // format
     esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
     fmtDate: fmtDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,

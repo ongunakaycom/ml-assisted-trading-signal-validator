@@ -14,7 +14,6 @@ HTML_PAGES = (
     "dashboard.html",
     "trades.html",
     "open-trades.html",
-    "signals.html",
     "performance.html",
     "symbols.html",
     "blacklist.html",
@@ -23,6 +22,7 @@ HTML_PAGES = (
 
 ROOT_ASSETS = (
     "_headers",
+    "_redirects",
     "robots.txt",
 )
 

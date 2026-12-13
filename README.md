@@ -2,7 +2,7 @@
 
 Real-time observability and signal-validation dashboard for the Coinbase pre-pump scanner, hosted on Cloudflare Pages. The dashboard connects to the live telemetry API on Fly.io for streaming KPIs, open/closed trades, Gate Funnel & near-miss inspection, AI validation reasoning, and live logs — with a transparent static fallback to exported JSON snapshots when the API is offline or unreachable.
 
-> Dashboard, full trade history, open positions, signals, method performance, symbols, blacklist. Live-first data from `https://coinbase-bot.fly.dev`; falls back to `./static/data/*.json` snapshots.
+> Dashboard, full trade history, open positions, method performance, symbols, blacklist. Live-first data from `https://coinbase-bot.fly.dev`; falls back to `./static/data/*.json` snapshots.
 
 [![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
@@ -22,7 +22,6 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 | [Dashboard](index.html) | KPIs (win rate, total profit, avg profit), live status badge, recent trades, method performance |
 | [Trades](trades.html) | All realized trades with symbol/method/outcome filters |
 | [Open Trades](open-trades.html) | Currently open positions (unrealized PnL, holding age, `imbalance_pct`, `confidence`, `ai_reasoning`) |
-| [Signals](signals.html) | Active scanner signals with AI validation reasoning/confidence |
 | [Performance](performance.html) | Win rate & profit by method and by month |
 | [Symbols](symbols.html) | Performance aggregated by base symbol |
 | [Blacklist](blacklist.html) | Blocked trading symbols |
@@ -34,9 +33,9 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 ### Production (Cloudflare Pages)
 The root `*.html` files are static and served at domain root (`/`) on Cloudflare Pages. All asset paths are relative (`./static/css/style.css?v=2`, `./static/js/app.js?v=2`, `./static/data/*.json`) so the site works cleanly at `/`.
 
-- **`static/js/app.js`** — single IIFE exposing every helper on `window` (`fetchJson`, `fmtPct`, `fmtNum`, `fmtDate`, `renderTable`, `badgeForStatus`, `connectSSE`, `fetchLive`, `initLiveStatus`, …). Backward-compatible with existing inline scripts.
-- **Data strategy: live-first + snapshot fallback.** `fetchJson(name)` first tries the live telemetry API (`https://coinbase-bot.fly.dev/api/…`); on CORS/network failure it transparently falls back to `./static/data/*.json`. SSE (`/api/stream`) is connected via `EventSource`; if the stream is blocked (e.g. CORS from a non-allowlisted origin) the console/log feed degrades gracefully to the snapshot.
-- **Live status badge** (`LIVE` / `SNAPSHOT` / `CONNECTING`) plus health polling keeps the data source visible at all times.
+- **`static/js/app.js`** — single IIFE exposing every helper on `window` (`fetchJson`, `fmtPct`, `fmtNum`, `fmtDate`, `renderTable`, `badgeForStatus`, `fetchLive`, `refreshLiveStatus`, …). Backward-compatible with existing inline scripts.
+- **Data strategy: live-first + snapshot fallback.** `fetchJson(name)` first tries the live telemetry API (`https://coinbase-bot.fly.dev/api/…`); on CORS/network failure it transparently falls back to `./static/data/*.json`. All views use fast REST requests only — no long-lived streaming connections.
+- **Live status badge** (`LIVE` / `OFFLINE`) derives from REST `/api/telemetry/overview` freshness, with lightweight polling only while the tab is visible.
 
 ### Local development (Flask)
 `app.py` is a Flask dev server that proxies `/api/<path>` to the live API (`LIVE_API_BASE_URL`, default `https://coinbase-bot.fly.dev`) and serves the same pages from `data/trade_history.db` (SQLite) when run locally:
@@ -48,7 +47,7 @@ python app.py
 $env:LIVE_API_BASE_URL="http://localhost:8080"; python app.py
 ```
 
-The Flask app also exposes an SSE proxy for `/api/stream`.
+Streaming telemetry (`/api/stream`) is retired platform-wide; the proxy returns HTTP `410 Gone`.
 
 ### Static snapshot export
 `scripts/export_data.py` reads `data/trade_history.db` (and `data/gate_funnel.db`) and writes JSON snapshots to `static/data/`:

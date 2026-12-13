@@ -43,14 +43,6 @@
     </div>
 </div>
 
-<!-- Real-Time Signal & AI Verdict Feed -->
-<div class="mb-8 bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-    <h2 class="text-lg font-semibold text-gray-900 mb-4">Real-Time Signal & AI Verdict Feed</h2>
-    <div id="live-signal-feed" class="space-y-3 max-h-96 overflow-y-auto">
-        <p class="text-gray-500 text-sm">Waiting for live signal events...</p>
-    </div>
-</div>
-
 <!-- Recent trades -->
 <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
     <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
@@ -155,26 +147,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         console.warn("Failed to load live overview/health", e);
     }
 
-    // Connect SSE for live feed
-    try {
-        connectSSE((type, data) => {
-            const feed = document.getElementById('live-signal-feed');
-            if (type === 'signal_event' || data.symbol) {
-                if (feed.querySelector('p')) feed.innerHTML = '';
-                const div = document.createElement('div');
-                div.className = "p-3 bg-gray-50 rounded-lg border border-gray-200 text-sm flex justify-between items-start";
-                div.innerHTML = `
-                    <div>
-                        <span class="font-bold text-indigo-600">${esc(data.symbol)}</span> 
-                        <span class="badge bg-indigo-100 text-indigo-700 ml-2">${esc(data.decision || data.gate || 'SIGNAL')}</span>
-                        <p class="text-xs text-gray-600 mt-1">${esc(data.ai_reasoning || data.message || '')}</p>
-                    </div>
-                    <span class="text-xs text-gray-400">${esc(data.ts || new Date().toLocaleTimeString())}</span>
-                `;
-                feed.prepend(div);
-            }
-        });
-    } catch(e) {}
 });
 </script>
 {% endblock %}

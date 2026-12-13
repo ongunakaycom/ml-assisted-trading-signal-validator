@@ -64,24 +64,20 @@
           '</div>' +
         '</div>' +
       '</aside>' +
-    '</div>' +
-
-    '<div class="table-card" style="margin-top:18px;">' +
-      '<div class="filter-head"><h3>Live Signal Feed</h3><span class="badge badge-neutral">SSE</span></div>' +
-      '<div class="feed" id="live-feed"><div class="empty-state" style="padding:32px;"><p>Waiting for live signal events…</p></div></div>' +
     '</div>';
 
     wireControls();
     await loadData();
     renderKpis();
     renderTable();
-    initFeed();
   });
 
   function wireControls() {
     document.getElementById('refresh-btn').addEventListener('click', async function () {
       this.disabled = true; this.textContent = '↻ Refreshing…';
-      await loadData(true); renderKpis(); renderTable(); this.disabled = false; this.textContent = '↻ Refresh';
+      await loadData(true); renderKpis(); renderTable();
+      if (App.refreshLiveStatus) App.refreshLiveStatus();
+      this.disabled = false; this.textContent = '↻ Refresh';
     });
     document.querySelectorAll('.tab[data-tab]').forEach(function (t) {
       t.addEventListener('click', function () {
@@ -114,8 +110,8 @@
       DATA.overview = ov;
     } catch (e) { DATA.overview = DATA.overview || {}; }
     try {
-      var live = await App.fetchLive('signals_live');
-      DATA.open = (live && live.open) || [];
+      var openRows = await App.fetchMapped('open_trades.json');
+      DATA.open = openRows || [];
     } catch (e) { DATA.open = DATA.open || []; }
     try {
       DATA.closed = await App.fetchMapped('trades_realized.json');
@@ -208,31 +204,6 @@
     });
   }
 
-  function initFeed() {
-    var feed = document.getElementById('live-feed');
-    var seen = {};
-    function push(d) {
-      if (!d) return;
-      var key = (d.symbol || '') + (d.ts || d.timestamp || '') + (d.message || '');
-      if (key && seen[key]) return; seen[key] = true;
-      var seed = feed.querySelector('.empty-state'); if (seed) seed.remove();
-      var div = document.createElement('div');
-      div.className = 'feed-item';
-      div.innerHTML = '<div><span class="fi-sym">' + App.esc(d.symbol || '—') + '</span> ' +
-        '<span class="badge badge-accent">' + App.esc(d.decision || d.gate || 'SIGNAL') + '</span>' +
-        '<div class="fi-reason">' + App.esc(d.ai_reasoning || d.message || '') + '</div></div>' +
-        '<span class="fi-time">' + App.esc(App.relTime(d.ts || d.timestamp)) + '</span>';
-      feed.prepend(div);
-      while (feed.children.length > 30) feed.removeChild(feed.lastChild);
-    }
-    if (DATA.open && DATA.open.length) { DATA.open.slice(0, 10).forEach(function (t) { push({ symbol: t.symbol, decision: t.gate || 'OPEN', ai_reasoning: t.ai_reasoning, ts: t.date }); }); }
-    App.connectSSE(function (type, data) {
-      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
-        push({ symbol: data.symbol, decision: data.gate || data.component, ai_reasoning: data.message, ts: data.timestamp });
-      }
-      if (data && data.symbol && (data.decision || data.ai_reasoning)) push(data);
-    });
-  }
 })();
 </script>
 </body>
