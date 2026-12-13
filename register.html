@@ -1,95 +1,146 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Create account — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
 <div class="auth-shell">
-  <div class="auth-body">
-    <div class="auth-card">
-      <div class="auth-header">
-        <div class="brand" style="justify-content:center; gap:0.5rem;">
-          <div class="brand-box">MSV</div>
-          <div class="brand-name">Signal Validator</div>
+  <section class="auth-showcase" aria-hidden="true">
+    <div class="auth-brand">
+      <span class="logo">MSV</span>
+      <span>ML Signal Validator</span>
+    </div>
+    <div class="auth-hero">
+      <h1>Start validating signals in minutes.</h1>
+      <p>Create your workspace to monitor live pre-pump signals, open positions, and realized performance — all backed by signed, verified authentication.</p>
+
+      <div class="auth-preview">
+        <div class="preview-card">
+          <div class="coin" style="background:#16a34a;">✓</div>
+          <div class="pc-body">
+            <div class="pc-sym">5-Gate pre-pump filter</div>
+            <div class="pc-sub">Liquidity · Volume · Imbalance · Whale · AI</div>
+          </div>
+          <div class="pc-metric"><div class="big text-positive">Live</div><div class="small text-muted">Streaming</div></div>
         </div>
-        <h1>Create account</h1>
-        <p>Register with your email to validate ML trading signals and view live telemetry.</p>
+        <div class="preview-card">
+          <div class="coin" style="background:#2563eb;">ML</div>
+          <div class="pc-body">
+            <div class="pc-sym">ML risk scoring</div>
+            <div class="pc-sub">Confidence-weighted TP / SL</div>
+          </div>
+          <div class="pc-metric"><div class="big tnum">92%</div><div class="small text-muted">Avg confidence</div></div>
+        </div>
       </div>
 
-      <form id="register-form">
-        <div class="auth-field">
-          <label for="register-email">Email address</label>
-          <input type="email" id="register-email" placeholder="you@example.com" required>
-        </div>
-        <div class="auth-field">
-          <label for="register-password">Password</label>
-          <input type="password" id="register-password" placeholder="••••••••" required>
-        </div>
-        <div class="auth-field">
-          <label for="register-confirm">Confirm password</label>
-          <input type="password" id="register-confirm" placeholder="••••••••" required>
-        </div>
-        <div class="auth-actions">
-          <button type="submit" id="register-btn" class="btn">Create account</button>
-        </div>
-        <div id="register-error" class="auth-error">Registration failed. Please try again.</div>
-        <p class="auth-hint">A verification email will be sent. You must verify your email before signing in.</p>
-      </form>
-
-      <div class="auth-footer">
-        Already have an account? <a href="./login.html">Sign in</a>
+      <div class="auth-pills">
+        <span class="strategy-pill">⚡ Signals Engine</span>
+        <span class="strategy-pill">🛡 5-Gate Filter</span>
+        <span class="strategy-pill">🧠 ML Risk</span>
+        <span class="strategy-pill">📡 Live Telemetry</span>
       </div>
     </div>
-  </div>
+  </section>
+
+  <section class="auth-form-side">
+    <div class="auth-card">
+      <div class="auth-head">
+        <h2>Create your account</h2>
+        <p class="auth-sub">Free workspace for signal validation.</p>
+      </div>
+
+      <form id="register-form" novalidate>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input class="input" type="email" id="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input-wrap">
+            <input class="input" type="password" id="password" autocomplete="new-password" placeholder="At least 8 chars, upper, lower, number" required>
+            <button type="button" class="input-affix" id="toggle-pw" aria-label="Show password">👁</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="password2">Confirm password</label>
+          <input class="input" type="password" id="password2" autocomplete="new-password" placeholder="••••••••" required>
+        </div>
+
+        <button type="submit" class="btn btn-lg btn-block" id="submit-btn">Create account</button>
+        <div class="alert alert-error" id="reg-error" role="alert"></div>
+        <div class="alert alert-ok" id="reg-ok" role="status"></div>
+        <p class="text-muted" style="font-size:var(--fs-xs); margin-top:10px;">A verification email will be sent. You must verify your email before logging in.</p>
+      </form>
+
+      <div class="auth-divider">Or sign up with</div>
+      <button type="button" class="google-btn" id="google-btn">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6C12.3 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.4c-.5 2.9-2.1 5.3-4.5 6.9l7.1 5.5c4.1-3.8 6.5-9.4 6.5-16.9z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.3.8-4.7l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.1 0 11.3-2 15-5.5l-7.1-5.5c-2 1.4-4.6 2.2-7.9 2.2-6.4 0-11.7-3.9-13.6-9.2l-7.8 6C6.5 42.6 14.6 48 24 48z"/></svg>
+        Google
+      </button>
+
+      <div class="auth-foot">Already have an account? <a href="./login.html">Log in</a></div>
+
+      <div class="auth-checklist">
+        <div class="ac-title">Always verify</div>
+        <ul>
+          <li><span class="tick">✓</span> Secure session on <strong>msv-signal-validator.pages.dev</strong></li>
+          <li><span class="tick">✓</span> HTTPS encryption end-to-end</li>
+          <li><span class="tick">✓</span> Verified email &amp; signed backend authentication</li>
+        </ul>
+      </div>
+    </div>
+  </section>
 </div>
 
-<script src="./static/js/app.js?v=4"></script>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
   var form = document.getElementById('register-form');
-  var emailEl = document.getElementById('register-email');
-  var passEl = document.getElementById('register-password');
-  var confirmEl = document.getElementById('register-confirm');
-  var btn = document.getElementById('register-btn');
-  var errorEl = document.getElementById('register-error');
+  var emailEl = document.getElementById('email');
+  var pwEl = document.getElementById('password');
+  var pw2El = document.getElementById('password2');
+  var btn = document.getElementById('submit-btn');
+  var errEl = document.getElementById('reg-error');
+  var okEl = document.getElementById('reg-ok');
 
-  function setLoading(loading) {
-    btn.disabled = loading;
-    btn.textContent = loading ? 'Creating account…' : 'Create account';
-    errorEl.style.display = 'none';
-  }
+  document.getElementById('toggle-pw').addEventListener('click', function () {
+    var isPw = pwEl.type === 'password';
+    pwEl.type = isPw ? 'text' : 'password';
+    this.textContent = isPw ? '🙈' : '👁';
+  });
+  document.getElementById('google-btn').addEventListener('click', function () { location.href = './api/auth/google'; });
 
-  form.addEventListener('submit', function (e) {
+  function strongPw(pw) { return pw && pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw); }
+
+  form.addEventListener('submit', async function (e) {
     e.preventDefault();
+    errEl.classList.remove('show'); okEl.classList.remove('show');
     var email = emailEl.value.trim();
-    var password = passEl.value;
-    var confirm = confirmEl.value;
-    if (!email || !password) return;
-    if (password !== confirm) {
-      errorEl.textContent = 'Passwords do not match.';
-      errorEl.style.display = 'block';
-      return;
-    }
-    setLoading(true);
-    api.register(email, password).then(function (result) {
-      setLoading(false);
-      if (result.ok) {
-        errorEl.style.display = 'none';
-        alert('Account created! A verification email has been sent. Please verify your email, then sign in.');
-        location.replace('./login.html');
+    var pw = pwEl.value, pw2 = pw2El.value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Enter a valid email address.'; errEl.classList.add('show'); return; }
+    if (!strongPw(pw)) { errEl.textContent = 'Password needs 8+ chars with uppercase, lowercase, and a number.'; errEl.classList.add('show'); return; }
+    if (pw !== pw2) { errEl.textContent = 'Passwords do not match.'; errEl.classList.add('show'); return; }
+    btn.disabled = true; btn.textContent = 'Creating account…';
+    try {
+      var r = await App.register(email, pw);
+      if (r.ok) {
+        okEl.textContent = 'Account created. Check your inbox to verify your email, then log in.';
+        okEl.classList.add('show');
+        setTimeout(function () { location.replace('./login.html'); }, 1800);
       } else {
-        errorEl.textContent = (result.data && result.data.message) || 'Registration failed. Please try again.';
-        errorEl.style.display = 'block';
+        errEl.textContent = (r.data && r.data.message) || 'Registration failed. Please try again.';
+        errEl.classList.add('show');
       }
-    }).catch(function (err) {
-      setLoading(false);
-      errorEl.textContent = 'Registration failed: ' + (err && err.message ? err.message : err);
-      errorEl.style.display = 'block';
-    });
+    } catch (err) {
+      errEl.textContent = 'Network error. Please try again.';
+      errEl.classList.add('show');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Create account';
+    }
   });
 })();
 </script>

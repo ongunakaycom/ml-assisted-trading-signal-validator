@@ -1,7 +1,7 @@
 import { sha256Hex, nowIso } from "../../_lib/crypto.js";
 import { dbFirst } from "../../_lib/db.js";
 
-const UPSTREAM_BASE = "https://coinbase-bot.fly.dev/api";
+const DEFAULT_UPSTREAM = "https://coinbase-bot.fly.dev";
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 
 // Upstream paths that require the admin role (all telemetry serves admin dashboard data).
@@ -87,8 +87,9 @@ export async function onRequest(context) {
   const signaturePayload = `${user.email}|${user.role}|${timestamp}`;
   const signature = await hmacSignHex(token, signaturePayload);
 
-  // 5. Build upstream URL: /api/telemetry/<path> → https://coinbase-bot.fly.dev/api/<path>
-  const upstreamUrl = `${UPSTREAM_BASE}/${path}${url.search}`;
+  // 5. Build upstream URL: /api/telemetry/<path> → <upstream>/api/<path>
+  const upstreamBase = String(env.TELEMETRY_UPSTREAM_URL || DEFAULT_UPSTREAM).replace(/\/+$/, "");
+  const upstreamUrl = `${upstreamBase}/api/${path}${url.search}`;
 
   const headers = new Headers();
   headers.set("Authorization", `Bearer ${token}`);

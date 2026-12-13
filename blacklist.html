@@ -1,95 +1,40 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blacklist — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
-<div id="workspace-root"></div>
-
-<script src="./static/js/app.js?v=4"></script>
+<div id="app-root"></div>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
-
-  api.checkSession().then(function (user) {
-    if (!user) { location.replace('./login.html?next=blacklist.html'); return; }
-    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('blacklist.html') +
-      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
-    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
-      e.preventDefault(); api.logout(); location.replace('./login.html');
+  App.boot('blacklist', async function (content) {
+    content.innerHTML =
+      '<div class="content-head"><div><h1>Blacklist</h1><div class="ch-sub">Ignored symbols and manual cancellations.</div></div></div>' +
+      '<div class="table-card"><div id="bl-table"></div></div>';
+    var mount = document.getElementById('bl-table');
+    App.buildTable(mount, { columns: [{ key: 'symbol', label: 'Symbol', render: function () { return ''; } }], rows: [], loading: true });
+    var rows = [];
+    try {
+      var all = await App.fetchMapped('trades.json');
+      rows = (all || []).filter(function (r) { return r.outcome === 'ignored_test' || r.outcome === 'ignored_futures' || String(r.status || '').toUpperCase() === 'MANUAL_CANCEL' || String(r.status || '').toUpperCase() === 'IGNORED_FUTURES'; });
+    } catch (e) { rows = []; }
+    App.buildTable(mount, {
+      columns: [
+        { key: 'date', label: 'Date', type: 'date', render: function (r) { return App.fmtDate(r.date); } },
+        { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+        { key: 'method', label: 'Method', render: function (r) { return App.esc(r.method || '—'); } },
+        { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
+        { key: 'profit_pct', label: 'P/L %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
+        { key: 'outcome', label: 'Outcome', render: function (r) { return App.badgeOutcome(r.outcome); } },
+      ],
+      rows: rows, defaultSort: 'date', defaultDir: 'desc',
+      emptyTitle: 'Blacklist is empty', emptyMsg: 'Ignored or cancelled trades will be listed here.',
     });
-    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
-    api.setTheme(api.getTheme());
-    api.startHealth();
-
-    var btnToggle = document.getElementById('btn-toggle-sidebar');
-    var backdrop = document.getElementById('sidebar-backdrop');
-    var sidebar = document.querySelector('.sidebar');
-    if (btnToggle && backdrop && sidebar) {
-      btnToggle.style.display = 'inline-flex';
-      btnToggle.addEventListener('click', function () {
-        var open = document.body.classList.toggle('sidebar-open');
-        backdrop.classList.toggle('open', open);
-      });
-      backdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-open');
-        backdrop.classList.remove('open');
-      });
-    }
-
-    var main = document.getElementById('workspace-main');
-    main.innerHTML = '' +
-    '<div class="page-header">' +
-    '  <div>' +
-    '    <h1>Blacklist</h1>' +
-    '    <p class="page-subtitle">Ignored symbols and manual cancellations.</p>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="card">' +
-    '  <div class="card-body">' +
-    '    <div class="table-wrap" id="blacklist-table"><div class="empty">Loading blacklist data…</div></div>' +
-    '  </div>' +
-    '</div>';
-
-    (async function () {
-      try {
-        var rows = await api.fetchJson('trades_realized.json');
-        var ignored = (rows || []).filter(function (r) {
-          return r.outcome === 'ignored_test' || r.outcome === 'ignored_futures';
-        });
-        document.getElementById('blacklist-table').innerHTML = api.buildTable({
-          columns: [
-            { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
-            { label: 'Status' }, { label: 'P/L %', className: 'text-right' }, { label: 'Outcome' },
-          ],
-          rows: ignored || [],
-          rowRenderer: function (r) {
-            return '<td>' + esc(api.fmtDate(r.date)) + '</td>' +
-              '<td class="font-medium">' + esc(r.symbol) + '</td>' +
-              '<td>' + esc(r.method || '–') + '</td>' +
-              '<td>' + api.badgeForStatus(r.status) + '</td>' +
-              '<td class="num ' + api.pnlClass(r.profit_pct) + '">' + api.fmtMoney(r.profit_pct) + '%</td>' +
-              '<td>' + api.badgeForOutcome(r.outcome) + '</td>';
-          },
-          emptyMsg: 'No ignored or cancelled trades.',
-        });
-      } catch (e) {
-        document.getElementById('blacklist-table').innerHTML = '<div class="empty">Failed to load blacklist data: ' + esc(e.message) + '</div>';
-      }
-    })();
-
-    function esc(str) {
-      if (str == null) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
   });
 })();
 </script>

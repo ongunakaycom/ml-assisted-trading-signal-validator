@@ -1,95 +1,206 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sign in — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<title>Log in — ML Signal Validator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
 <div class="auth-shell">
-  <div class="auth-body">
-    <div class="auth-card">
-      <div class="auth-header">
-        <div class="brand" style="justify-content:center; gap:0.5rem;">
-          <div class="brand-box">MSV</div>
-          <div class="brand-name">Signal Validator</div>
+  <!-- Showcase column -->
+  <section class="auth-showcase" aria-hidden="true">
+    <div class="auth-brand">
+      <span class="logo">MSV</span>
+      <span>ML Signal Validator</span>
+    </div>
+
+    <div class="auth-hero">
+      <h1>Automated Signal Validation. Without the guesswork.</h1>
+      <p>Real-time pre-pump detection for Coinbase USDC pairs — validated through a 5-gate filter and ML risk scoring, then streamed straight to your workspace.</p>
+
+      <div class="auth-preview">
+        <div class="preview-card">
+          <div class="coin" style="background:#f59e0b;">BTC</div>
+          <div class="pc-body">
+            <div class="pc-sym">BTC / USDC</div>
+            <div class="pc-sub">Long · Confidence 92%</div>
+          </div>
+          <div class="pc-metric">
+            <div class="big text-positive tnum">+2.60%</div>
+            <div class="small text-muted">Target TP</div>
+          </div>
         </div>
-        <h1>Sign in</h1>
-        <p>Enter your email and password to access your dashboard and live telemetry.</p>
+        <div class="preview-card">
+          <div class="coin" style="background:#627eea;">ETH</div>
+          <div class="pc-body">
+            <div class="pc-sym">ETH / USDC</div>
+            <div class="pc-sub">Long · Confidence 88%</div>
+          </div>
+          <div class="pc-metric">
+            <div class="big text-positive tnum">+1.85%</div>
+            <div class="small text-muted">Target TP</div>
+          </div>
+        </div>
       </div>
 
-      <form id="login-form">
-        <div class="auth-field">
-          <label for="login-email">Email address</label>
-          <input type="email" id="login-email" placeholder="you@example.com" required>
-        </div>
-        <div class="auth-field">
-          <label for="login-password">Password</label>
-          <input type="password" id="login-password" placeholder="••••••••" required>
-        </div>
-        <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:1rem;">
-          <input type="checkbox" id="login-remember" style="width:auto;">
-          <label for="login-remember" style="margin:0; font-size:0.85rem; color:var(--color-text-secondary); cursor:pointer;">Remember me (30 days)</label>
-        </div>
-        <div class="auth-actions">
-          <button type="submit" id="login-btn" class="btn">Sign in</button>
-        </div>
-        <div id="login-error" class="auth-error">Invalid email or password. Please try again.</div>
-      </form>
-
-      <div class="auth-divider"><span>Or continue with</span></div>
-      <button type="button" id="login-google" class="google-btn">Sign in with Google</button>
-
-      <div class="auth-footer">
-        Don't have an account? <a href="./register.html">Create an account</a>
+      <div class="auth-pills">
+        <span class="strategy-pill">⚡ Signals Engine</span>
+        <span class="strategy-pill">🛡 5-Gate Filter</span>
+        <span class="strategy-pill">🧠 ML Risk</span>
+        <span class="strategy-pill">📡 Live Telemetry</span>
       </div>
     </div>
-  </div>
+  </section>
+
+  <!-- Form column -->
+  <section class="auth-form-side">
+    <div class="auth-card">
+      <div class="auth-head">
+        <h2>Welcome back</h2>
+        <p class="auth-sub">Log in to your signal validation workspace.</p>
+      </div>
+
+      <div class="alert alert-warning" id="verify-alert">
+        <span class="alert-icon">⏳</span>
+        <span id="verify-alert-text">Your email isn’t verified yet. Verify it to unlock the workspace.</span>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input class="input" type="email" id="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input-wrap">
+            <input class="input" type="password" id="password" name="password" autocomplete="current-password" placeholder="••••••••" required>
+            <button type="button" class="input-affix" id="toggle-pw" aria-label="Show password">👁</button>
+          </div>
+        </div>
+
+        <div class="auth-row-between">
+          <label class="check"><input type="checkbox" id="remember"> Remember me for 30 days</label>
+          <a href="#" class="link-quiet" id="forgot">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn btn-lg btn-block" id="submit-btn">Log in</button>
+
+        <div class="alert alert-error" id="login-error" role="alert"></div>
+      </form>
+
+      <div class="auth-divider">Or log in with</div>
+
+      <button type="button" class="google-btn" id="google-btn">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.5 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6C12.3 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.4c-.5 2.9-2.1 5.3-4.5 6.9l7.1 5.5c4.1-3.8 6.5-9.4 6.5-16.9z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.3.8-4.7l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.1 0 11.3-2 15-5.5l-7.1-5.5c-2 1.4-4.6 2.2-7.9 2.2-6.4 0-11.7-3.9-13.6-9.2l-7.8 6C6.5 42.6 14.6 48 24 48z"/></svg>
+        Google
+      </button>
+
+      <div class="verify-lock" id="verify-lock">
+        <div class="lock-badge">🔒</div>
+        <h3>Email verification required</h3>
+        <p>We sent a verification link to your inbox. Verify your email to unlock the dashboard.</p>
+        <button class="btn btn-soft btn-sm" id="resend-btn">Resend verification email</button>
+        <div class="alert alert-ok" id="resend-ok" style="margin-top:12px; text-align:left;"></div>
+        <div class="alert alert-error" id="resend-err" style="margin-top:8px; text-align:left;"></div>
+      </div>
+
+      <div class="auth-foot">Don’t have an account? <a href="./register.html">Create one</a></div>
+
+      <div class="auth-checklist">
+        <div class="ac-title">Always verify</div>
+        <ul>
+          <li><span class="tick">✓</span> Secure session on <strong>msv-signal-validator.pages.dev</strong></li>
+          <li><span class="tick">✓</span> HTTPS encryption end-to-end</li>
+          <li><span class="tick">✓</span> Verified email &amp; signed backend authentication</li>
+        </ul>
+      </div>
+    </div>
+  </section>
 </div>
 
-<script src="./static/js/app.js?v=4"></script>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
   var form = document.getElementById('login-form');
-  var emailEl = document.getElementById('login-email');
-  var passEl = document.getElementById('login-password');
-  var rememberEl = document.getElementById('login-remember');
-  var btn = document.getElementById('login-btn');
-  var errorEl = document.getElementById('login-error');
-  var googleBtn = document.getElementById('login-google');
+  var emailEl = document.getElementById('email');
+  var pwEl = document.getElementById('password');
+  var rememberEl = document.getElementById('remember');
+  var submitBtn = document.getElementById('submit-btn');
+  var errEl = document.getElementById('login-error');
+  var verifyLock = document.getElementById('verify-lock');
+  var verifyAlert = document.getElementById('verify-alert');
+  var resendBtn = document.getElementById('resend-btn');
 
-  function setLoading(loading) {
-    btn.disabled = loading;
-    btn.textContent = loading ? 'Signing in…' : 'Sign in';
-    errorEl.style.display = 'none';
-  }
+  function showErr(msg) { errEl.textContent = msg; errEl.classList.add('show'); }
+  function clearErr() { errEl.classList.remove('show'); }
 
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var email = emailEl.value.trim();
-    var password = passEl.value;
-    if (!email || !password) return;
-    setLoading(true);
-    api.login(email, password, rememberEl.checked).then(function (result) {
-      setLoading(false);
-      if (result.ok) {
-        location.replace('./dashboard.html');
-      } else {
-        errorEl.textContent = (result.data && result.data.message) || 'Sign in failed. Please try again.';
-        errorEl.style.display = 'block';
-      }
-    }).catch(function (err) {
-      setLoading(false);
-      errorEl.textContent = 'Sign in failed: ' + (err && err.message ? err.message : err);
-      errorEl.style.display = 'block';
-    });
+  // Password visibility toggle
+  document.getElementById('toggle-pw').addEventListener('click', function () {
+    var isPw = pwEl.type === 'password';
+    pwEl.type = isPw ? 'text' : 'password';
+    this.textContent = isPw ? '🙈' : '👁';
+    this.setAttribute('aria-label', isPw ? 'Hide password' : 'Show password');
   });
 
-  googleBtn.addEventListener('click', function () {
-    // Initiate Google OAuth via the Edge function.
-    window.location.href = './api/auth/google';
+  // If arriving after Google/register with ?verified=1, show success toast
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('verified') === '1') { App.toast('Email verified. You can log in now.', 'ok'); }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    clearErr(); verifyLock.classList.remove('show'); verifyAlert.classList.remove('show');
+    var email = emailEl.value.trim();
+    var password = pwEl.value;
+    if (!email || !password) { showErr('Please enter your email and password.'); return; }
+    submitBtn.disabled = true; submitBtn.textContent = 'Logging in…';
+    try {
+      var r = await App.login(email, password, rememberEl.checked);
+      if (r.ok) {
+        var next = qs.get('next');
+        location.replace(next ? ('./' + next.replace(/^\.?\//, '')) : './dashboard.html');
+      } else if (r.status === 403 && r.data && r.data.error === 'email_not_verified') {
+        verifyLock.classList.add('show');
+        showErr('Email not verified yet.');
+      } else if (r.data && r.data.error === 'no_password') {
+        showErr('This account uses Google sign-in. Please continue with Google.');
+      } else {
+        showErr((r.data && r.data.message) || 'Invalid email or password.');
+      }
+    } catch (err) {
+      showErr('Network error. Please try again.');
+    } finally {
+      submitBtn.disabled = false; submitBtn.textContent = 'Log in';
+    }
+  });
+
+  // Resend verification
+  resendBtn.addEventListener('click', async function () {
+    var email = emailEl.value.trim();
+    var okEl = document.getElementById('resend-ok');
+    var errR = document.getElementById('resend-err');
+    okEl.classList.remove('show'); errR.classList.remove('show');
+    if (!email) { errR.textContent = 'Enter your email above first.'; errR.classList.add('show'); return; }
+    resendBtn.disabled = true; resendBtn.textContent = 'Sending…';
+    try {
+      var r = await App.resendVerification(email);
+      if (r.ok) { okEl.textContent = 'If the account exists, a new verification email is on its way.'; okEl.classList.add('show'); }
+      else { errR.textContent = (r.data && r.data.message) || 'Could not resend. Try again later.'; errR.classList.add('show'); }
+    } catch (e) {
+      errR.textContent = 'Could not resend right now.'; errR.classList.add('show');
+    } finally {
+      resendBtn.disabled = false; resendBtn.textContent = 'Resend verification email';
+    }
+  });
+
+  document.getElementById('google-btn').addEventListener('click', function () {
+    location.href = './api/auth/google';
+  });
+  document.getElementById('forgot').addEventListener('click', function (e) {
+    e.preventDefault();
+    App.toast('Password reset is handled by your administrator for now.', 'ok');
   });
 })();
 </script>

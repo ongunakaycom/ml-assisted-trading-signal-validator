@@ -13,7 +13,7 @@ function json(data, status = 200, extraHeaders = {}) {
 
 function getCookie(request, name) {
   const cookie = request.headers.get("Cookie") || "";
-  const match = cookie.match(/(?:^|;\s*)${name}=([^;]+)/);
+  const match = cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"));
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -140,12 +140,16 @@ export async function onRequestGet(context) {
       now,
     ]);
 
-    // 5. Set session cookie and redirect to dashboard.
+    // 5. Set session cookie, clear transient OAuth cookies, redirect to dashboard.
     const maxAge = Math.floor(SESSION_TTL_MS / 1000);
-    const cookie = `msv_session=${sessionId}; Max-Age=${maxAge}; ${COOKIE_OPTS}`;
+    const baseOrigin = String(env.PUBLIC_ORIGIN || "").replace(/\/+$/, "");
 
-    const res = Response.redirect(`${env.PUBLIC_ORIGIN}/dashboard`, 302);
-    res.headers.set("Set-Cookie", cookie);
+    const res = new Response(null, { status: 302, headers: { Location: `${baseOrigin}/dashboard.html` } });
+    res.headers.append("Set-Cookie", `msv_session=${sessionId}; Max-Age=${maxAge}; ${COOKIE_OPTS}`);
+    // Expire the transient OAuth cookies.
+    for (const n of ["oauth_state", "oauth_code_verifier", "oauth_nonce", "oauth_admin_emails"]) {
+      res.headers.append("Set-Cookie", `${n}=; Max-Age=0; ${COOKIE_OPTS}`);
+    }
     return res;
   } catch (err) {
     return new Response("Google sign-in failed. Please try again.", { status: 500 });

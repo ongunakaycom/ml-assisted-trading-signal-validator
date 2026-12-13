@@ -1,93 +1,47 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Open Trades — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<title>Open Positions — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
-<div id="workspace-root"></div>
-
-<script src="./static/js/app.js?v=4"></script>
+<div id="app-root"></div>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
+  App.boot('open', async function (content) {
+    content.innerHTML =
+      '<div class="content-head"><div><h1>Open Positions</h1><div class="ch-sub">Currently open positions with live entry / target data.</div></div>' +
+      '<div class="spacer"></div><button class="btn btn-ghost btn-sm" id="refresh-btn">↻ Refresh</button></div>' +
+      '<div class="table-card"><div id="open-table"></div></div>';
 
-  api.checkSession().then(function (user) {
-    if (!user) { location.replace('./login.html?next=open-trades.html'); return; }
-    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('open-trades.html') +
-      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
-    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
-      e.preventDefault(); api.logout(); location.replace('./login.html');
-    });
-    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
-    api.setTheme(api.getTheme());
-    api.startHealth();
-
-    var btnToggle = document.getElementById('btn-toggle-sidebar');
-    var backdrop = document.getElementById('sidebar-backdrop');
-    var sidebar = document.querySelector('.sidebar');
-    if (btnToggle && backdrop && sidebar) {
-      btnToggle.style.display = 'inline-flex';
-      btnToggle.addEventListener('click', function () {
-        var open = document.body.classList.toggle('sidebar-open');
-        backdrop.classList.toggle('open', open);
+    async function load() {
+      var mount = document.getElementById('open-table');
+      App.buildTable(mount, { columns: [{ key: 'symbol', label: 'Symbol', render: function () { return ''; } }], rows: [], loading: true });
+      var rows = [];
+      try { rows = await App.fetchMapped('open_trades.json'); } catch (e) { rows = []; }
+      rows = (rows || []).map(function (t) {
+        var entry = Number(t.entry_price || 0), tp = t.tp_price != null ? Number(t.tp_price) : null;
+        return Object.assign({}, t, { tpPct: tp && entry ? ((tp - entry) / entry) * 100 : null });
       });
-      backdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-open');
-        backdrop.classList.remove('open');
+      App.buildTable(mount, {
+        columns: [
+          { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+          { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
+          { key: 'tp_price', label: 'Target', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tp_price == null ? '—' : App.fmtPrice(r.tp_price); } },
+          { key: 'tpPct', label: 'Target %', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tpPct == null ? '—' : '<span class="text-positive">' + App.fmtSigned(r.tpPct, 2) + '%</span>'; } },
+          { key: 'confidence', label: 'Confidence', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
+          { key: 'date', label: 'Added', align: 'right', type: 'date', render: function (r) { return App.relTime(r.added_at || r.date); } },
+        ],
+        rows: rows, defaultSort: 'confidence', defaultDir: 'desc',
+        emptyTitle: 'No open positions', emptyMsg: 'Validated signals will appear here as they open.',
       });
     }
-
-    var main = document.getElementById('workspace-main');
-    main.innerHTML = '' +
-    '<div class="page-header">' +
-    '  <div>' +
-    '    <h1>Open Trades</h1>' +
-    '    <p class="page-subtitle">Currently open positions with live entry / TP / confidence data.</p>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="card">' +
-    '  <div class="card-body">' +
-    '    <div class="table-wrap" id="open-trades-table"><div class="empty">Loading open positions…</div></div>' +
-    '  </div>' +
-    '</div>';
-
-    (async function () {
-      try {
-        var rows = await api.fetchJson('open_trades.json');
-        document.getElementById('open-trades-table').innerHTML = api.buildTable({
-          columns: [
-            { label: 'Symbol' }, { label: 'Entry', className: 'text-right' },
-            { label: 'TP', className: 'text-right' }, { label: 'TP %', className: 'text-right' },
-            { label: 'Confidence', className: 'text-center' }, { label: 'Added', className: 'text-center' },
-          ],
-          rows: rows || [],
-          rowRenderer: function (r) {
-            return '<td class="font-medium">' + esc(r.symbol) + '</td>' +
-              '<td class="num">' + api.fmtMoney(r.entry_price, 4) + '</td>' +
-              '<td class="num">' + (r.tp_price == null ? '–' : api.fmtMoney(r.tp_price, 4)) + '</td>' +
-              '<td class="num">' + (r.tp_pct == null ? '–' : api.fmtPct(r.tp_pct, 2)) + '</td>' +
-              '<td class="text-center">' + (r.confidence == null ? '–' : esc(r.confidence) + '%') + '</td>' +
-              '<td class="text-center">' + esc(api.fmtDate(r.added_at)) + '</td>';
-          },
-          emptyMsg: 'No open positions.',
-        });
-      } catch (e) {
-        document.getElementById('open-trades-table').innerHTML = '<div class="empty">Failed to load open positions: ' + esc(e.message) + '</div>';
-      }
-    })();
-
-    function esc(str) {
-      if (str == null) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
+    document.getElementById('refresh-btn').addEventListener('click', load);
+    load();
   });
 })();
 </script>

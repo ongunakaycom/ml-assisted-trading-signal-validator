@@ -1,225 +1,224 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<title>Overview — ML Signal Validator</title>
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
-<div id="workspace-root"></div>
+<div id="app-root"></div>
 
-<script src="./static/js/app.js?v=4"></script>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
 
-  // Require a valid session before rendering the workspace.
-  api.checkSession().then(function (user) {
-    if (!user) {
-      location.replace('./login.html?next=dashboard.html');
-      return;
-    }
-    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('dashboard.html') +
-      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
-    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
-      e.preventDefault(); api.logout(); location.replace('./login.html');
-    });
-    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
-    api.setTheme(api.getTheme());
-    api.initTicker();
-    api.startHealth();
+  var DATA = { open: [], closed: [], overview: null };
+  var view = { tab: 'open', search: '', range: 'all', statuses: {}, filtersOpen: true };
 
-    var btnToggle = document.getElementById('btn-toggle-sidebar');
-    var backdrop = document.getElementById('sidebar-backdrop');
-    var sidebar = document.querySelector('.sidebar');
-    if (btnToggle && backdrop && sidebar) {
-      btnToggle.style.display = 'inline-flex';
-      btnToggle.addEventListener('click', function () {
-        var open = document.body.classList.toggle('sidebar-open');
-        backdrop.classList.toggle('open', open);
-      });
-      backdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-open');
-        backdrop.classList.remove('open');
-      });
-    }
-
-    renderDashboard();
-  });
-
-  async function renderDashboard() {
-    var main = document.getElementById('workspace-main');
-    if (!main) return;
-    main.innerHTML = '' +
-    '<div class="page-header">' +
-    '  <div>' +
-    '    <h1>Dashboard</h1>' +
-    '    <p class="page-subtitle">Live telemetry and realized trading performance. Data source: live API via BFF proxy.</p>' +
-    '  </div>' +
-    '  <div id="health-metrics" class="flex gap-2"></div>' +
+  App.boot('overview', async function render(content) {
+    content.innerHTML = '' +
+    '<div class="content-head">' +
+      '<div><h1>Overview</h1><div class="ch-sub">Live signals, open positions, and realized performance.</div></div>' +
+      '<div class="spacer"></div>' +
+      '<button class="btn btn-ghost btn-sm" id="refresh-btn">↻ Refresh</button>' +
     '</div>' +
 
-    '<div id="kpis" class="kpi-grid"></div>' +
+    '<div class="kpi-grid" id="kpis"></div>' +
 
-    '<div class="card">' +
-    '  <div class="card-header">' +
-    '    <h2>Real-Time Signal &amp; AI Verdict Feed</h2>' +
-    '    <span class="muted">SSE via BFF proxy</span>' +
-    '  </div>' +
-    '  <div id="live-signal-feed" class="feed">' +
-    '    <p class="feed-empty">Connecting to live signal feed…</p>' +
-    '  </div>' +
+    '<div class="workspace-grid">' +
+      '<div class="workspace-main">' +
+        '<div class="table-card">' +
+          '<div style="padding:0 16px;">' +
+            '<div class="tabbar">' +
+              '<button class="tab active" data-tab="open">Open <span class="tab-count" id="cnt-open">0</span></button>' +
+              '<button class="tab" data-tab="closed">Closed <span class="tab-count" id="cnt-closed">0</span></button>' +
+              '<div class="spacer"></div>' +
+              '<button class="btn btn-ghost btn-sm" id="filter-toggle" style="margin:8px 0;">Filter</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="table-toolbar" style="padding:0 16px;">' +
+            '<div class="search"><span class="search-ico">' + App.icons.search + '</span>' +
+              '<input class="input" id="search-input" placeholder="Search symbol…" autocomplete="off"></div>' +
+          '</div>' +
+          '<div id="positions-table"></div>' +
+        '</div>' +
+      '</div>' +
+      '<aside class="filter-panel" id="filter-panel">' +
+        '<div class="filter-head"><h3>Filters</h3><button class="icon-btn" id="filter-close" style="width:30px;height:30px;">✕</button></div>' +
+        '<div class="filter-body">' +
+          '<div class="filter-group"><div class="fg-label">Time Range</div><div class="seg" id="range-seg">' +
+            '<button data-range="24h">24h</button><button data-range="7d">7d</button><button data-range="30d">30d</button><button data-range="all" class="active">All</button>' +
+          '</div></div>' +
+          '<div class="filter-group"><div class="fg-label">Exchanges</div>' +
+            '<label class="check"><input type="checkbox" checked disabled> Coinbase Advanced Spot</label></div>' +
+          '<div class="filter-group"><div class="fg-label">Gate / Status</div>' +
+            '<label class="check"><input type="checkbox" class="status-filter" value="TP_HIT" checked> TP Hit</label>' +
+            '<label class="check"><input type="checkbox" class="status-filter" value="SL_HIT" checked> SL Hit</label>' +
+            '<label class="check"><input type="checkbox" class="status-filter" value="OPEN" checked> Open</label>' +
+            '<label class="check"><input type="checkbox" class="status-filter" value="MANUAL_CANCEL"> Manual Cancel</label>' +
+          '</div>' +
+        '</div>' +
+      '</aside>' +
     '</div>' +
 
-    '<div class="card">' +
-    '  <div class="card-header">' +
-    '    <h2>Recent Realized Trades</h2>' +
-    '    <a href="./trades.html" class="view-all">View all trades &rarr;</a>' +
-    '  </div>' +
-    '  <div class="card-body">' +
-    '    <div class="table-wrap" id="recent-trades"></div>' +
-    '  </div>' +
-    '</div>' +
-
-    '<div class="card">' +
-    '  <div class="card-header"><h2>Method Performance</h2></div>' +
-    '  <div class="card-body">' +
-    '    <div class="table-wrap" id="methods"></div>' +
-    '  </div>' +
+    '<div class="table-card" style="margin-top:18px;">' +
+      '<div class="filter-head"><h3>Live Signal Feed</h3><span class="badge badge-neutral">SSE</span></div>' +
+      '<div class="feed" id="live-feed"><div class="empty-state" style="padding:32px;"><p>Waiting for live signal events…</p></div></div>' +
     '</div>';
 
-    // Load KPIs + tables.
-    try {
-      var d = await api.fetchJson('overall.json');
-      var total = Number(d.total || 0);
-      var wins = Number(d.wins || 0);
-      var losses = Number(d.losses || 0);
-      var winRate = d.win_rate != null ? Number(d.win_rate) : (total ? (wins / total) * 100 : 0);
-      var openCount = d.open_positions != null ? d.open_positions : 0;
-      var unrealized = d.avg_unrealized_pnl != null ? d.avg_unrealized_pnl : d.open_unrealized_pnl;
-      var unrealizedText = unrealized == null ? '—' : api.fmtPct(unrealized, 2);
-      var cancel = d.manual_cancel || {};
+    wireControls();
+    await loadData();
+    renderKpis();
+    renderTable();
+    initFeed();
+  });
 
-      document.getElementById('kpis').innerHTML = api.renderKpis([
-        { label: 'Realized Trades', value: api.fmtNum(total), color: 'text-indigo', sub: 'TP / SL outcomes' },
-        { label: 'Win Rate', value: api.fmtPct(winRate), color: wins >= losses ? 'text-green' : 'text-red', sub: wins + ' wins • ' + losses + ' losses' },
-        { label: 'Avg Profit / Loss', value: api.fmtPct(d.avg_profit, 2), color: Number(d.avg_profit) >= 0 ? 'text-green' : 'text-red', sub: 'Total: ' + api.fmtPct(d.total_profit, 2) },
-        { label: 'Open Positions', value: api.fmtNum(openCount), color: 'text-amber', sub: 'Unrealized PnL: ' + unrealizedText },
-        { label: 'Signals / Cycle', value: api.fmtNum(d.signals_per_cycle, 2), color: 'text-indigo', sub: 'Telemetry frequency' },
-        { label: 'Manual Cancels', value: api.fmtNum(cancel.count), color: 'text-red', sub: 'Avg PnL: ' + (cancel.avg_pnl == null ? '—' : api.fmtPct(cancel.avg_pnl, 2)) },
-      ]);
-    } catch (e) {
-      console.error('KPI load failed', e);
-    }
-
-    // Recent trades
-    try {
-      var recent = await api.fetchJson('trades_realized.json');
-      var recent5 = (recent || []).slice(0, 6);
-      document.getElementById('recent-trades').innerHTML = api.buildTable({
-        columns: [
-          { label: 'Date' }, { label: 'Symbol' }, { label: 'Method' },
-          { label: 'Status' }, { label: 'Profit', className: 'text-right' }, { label: 'Outcome' },
-        ],
-        rows: recent5,
-        rowRenderer: function (r) {
-          return '<td>' + esc(api.fmtDate(r.date)) + '</td>' +
-            '<td class="font-medium">' + esc(r.symbol) + '</td>' +
-            '<td>' + esc(r.method || '–') + '</td>' +
-            '<td>' + api.badgeForStatus(r.status) + '</td>' +
-            '<td class="num ' + api.pnlClass(r.profit_pct) + '">' + api.fmtMoney(r.profit_pct) + '%</td>' +
-            '<td>' + api.badgeForOutcome(r.outcome) + '</td>';
-        },
-        emptyMsg: 'No realized trades yet.',
+  function wireControls() {
+    document.getElementById('refresh-btn').addEventListener('click', async function () {
+      this.disabled = true; this.textContent = '↻ Refreshing…';
+      await loadData(true); renderKpis(); renderTable(); this.disabled = false; this.textContent = '↻ Refresh';
+    });
+    document.querySelectorAll('.tab[data-tab]').forEach(function (t) {
+      t.addEventListener('click', function () {
+        view.tab = t.getAttribute('data-tab');
+        document.querySelectorAll('.tab[data-tab]').forEach(function (x) { x.classList.toggle('active', x === t); });
+        renderTable();
       });
-    } catch (e) {
-      console.error('Recent trades load failed', e);
-    }
-
-    // Methods
-    try {
-      var methods = await api.fetchJson('methods.json');
-      document.getElementById('methods').innerHTML = api.buildTable({
-        columns: [
-          { label: 'Method' }, { label: 'Trades', className: 'text-center' }, { label: 'Win Rate', className: 'text-center' },
-          { label: 'Avg Profit', className: 'text-right' }, { label: 'Total Profit', className: 'text-right' },
-        ],
-        rows: methods || [],
-        rowRenderer: function (r) {
-          return '<td class="font-medium">' + esc(r.method || '–') + '</td>' +
-            '<td class="text-center">' + api.fmtNum(r.count) + '</td>' +
-            '<td class="text-center ' + (Number(r.win_rate) >= 80 ? 'text-green' : '') + '">' + api.fmtPct(r.win_rate) + '</td>' +
-            '<td class="num ' + api.pnlClass(r.avg_profit) + '">' + api.fmtMoney(r.avg_profit) + '%</td>' +
-            '<td class="num ' + api.pnlClass(r.total_profit) + '">' + api.fmtMoney(r.total_profit) + '%</td>';
-        },
-        emptyMsg: 'No method data yet.',
+    });
+    var search = document.getElementById('search-input');
+    search.addEventListener('input', function () { view.search = search.value.trim().toUpperCase(); renderTable(); });
+    document.querySelectorAll('#range-seg button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        view.range = b.getAttribute('data-range');
+        document.querySelectorAll('#range-seg button').forEach(function (x) { x.classList.toggle('active', x === b); });
+        renderTable();
       });
-    } catch (e) {
-      console.error('Methods load failed', e);
-    }
+    });
+    document.querySelectorAll('.status-filter').forEach(function (c) {
+      view.statuses[c.value] = c.checked;
+      c.addEventListener('change', function () { view.statuses[c.value] = c.checked; renderTable(); });
+    });
+    var panel = document.getElementById('filter-panel');
+    document.getElementById('filter-toggle').addEventListener('click', function () { panel.classList.toggle('collapsed'); });
+    document.getElementById('filter-close').addEventListener('click', function () { panel.classList.add('collapsed'); });
+  }
 
-    // Live signal feed via SSE
-    var feed = document.getElementById('live-signal-feed');
-    function pushFeed(data) {
-      if (!data) return;
-      var seed = feed.querySelector('.feed-empty');
-      if (seed) seed.remove();
-      var div = document.createElement('div');
-      div.className = 'feed-item';
-      div.innerHTML = '' +
-        '<div>' +
-        '<span class="feed-symbol">' + esc(data.symbol || '—') + '</span>' +
-        '<span class="badge badge-ignored" style="margin-left:0.4rem">' + esc(data.decision || data.gate || 'SIGNAL') + '</span>' +
-        '<div class="feed-reason">' + esc(data.ai_reasoning || data.message || '') + '</div>' +
-        '</div>' +
-        '<span class="feed-time">' + esc(data.ts || api.fmtDate(data.timestamp) || '') + '</span>';
-      feed.prepend(div);
-      while (feed.children.length > 25) feed.removeChild(feed.lastChild);
-    }
-
-    // Initial live signal snapshot
+  async function loadData(force) {
     try {
-      api.fetchLive('signals/live').then(function (live) {
-        var items = (live && live.recent_ai) || [];
-        if (items.length) {
-          feed.innerHTML = '';
-          items.slice(0, 12).forEach(pushFeed);
-        } else if (live && live.open && live.open.length) {
-          feed.innerHTML = '';
-          live.open.slice(0, 12).forEach(function (t) {
-            pushFeed({
-              symbol: t.symbol,
-              decision: t.gate || 'OPEN',
-              ai_reasoning: t.ai_reasoning,
-              ts: t.date
-            });
-          });
-        }
-      }).catch(function () { /* keep placeholder */ });
-    } catch (e) { /* keep placeholder */ }
+      var ov = await App.fetchMapped('overall.json');
+      DATA.overview = ov;
+    } catch (e) { DATA.overview = DATA.overview || {}; }
+    try {
+      var live = await App.fetchLive('signals_live');
+      DATA.open = (live && live.open) || [];
+    } catch (e) { DATA.open = DATA.open || []; }
+    try {
+      DATA.closed = await App.fetchMapped('trades_realized.json');
+      DATA.closed = (DATA.closed || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    } catch (e) { DATA.closed = DATA.closed || []; }
+  }
 
-    api.connectSSE(function (type, data) {
-      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
-        pushFeed({
-          symbol: data.symbol,
-          decision: data.gate || data.component,
-          ai_reasoning: data.message,
-          ts: data.timestamp
-        });
-      }
-      if (data && data.symbol && (data.decision || data.ai_reasoning)) pushFeed(data);
+  function renderKpis() {
+    var o = DATA.overview || {};
+    var total = Number(o.total || 0), wins = Number(o.wins || 0), losses = Number(o.losses || 0);
+    var winRate = o.win_rate != null ? Number(o.win_rate) : (total ? (wins / total) * 100 : 0);
+    var openCount = o.open_positions != null ? o.open_positions : DATA.open.length;
+    var unreal = o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl;
+    var netPnl = o.total_profit != null ? o.total_profit : (Number(o.avg_profit || 0) * total);
+    var kpis = [
+      { label: 'Realized Trades', value: App.fmtNum(total), sub: wins + 'W · ' + losses + 'L' },
+      { label: 'Win Rate', value: App.fmtPct(winRate, 1), sub: wins + ' wins', cls: winRate >= 50 ? 'text-positive' : 'text-negative' },
+      { label: 'Net P/L', value: App.fmtSigned(netPnl, 2) + '%', sub: 'Avg ' + App.fmtPct(o.avg_profit, 2), cls: Number(netPnl) >= 0 ? 'text-positive' : 'text-negative' },
+      { label: 'Open Positions', value: App.fmtNum(openCount), sub: 'Unrealized ' + (unreal == null ? '—' : App.fmtPct(unreal, 2)), cls: 'text-accent' },
+    ];
+    document.getElementById('kpis').innerHTML = kpis.map(function (k) {
+      return '<div class="kpi"><div class="k-label">' + App.esc(k.label) + '</div>' +
+        '<div class="k-value ' + (k.cls || '') + '">' + App.esc(k.value) + '</div>' +
+        '<div class="k-sub">' + App.esc(k.sub) + '</div></div>';
+    }).join('');
+  }
+
+  function withinRange(dateStr) {
+    if (view.range === 'all') return true;
+    var d = new Date(String(dateStr || '').replace(' ', 'T'));
+    if (isNaN(d.getTime())) return true;
+    var days = view.range === '24h' ? 1 : view.range === '7d' ? 7 : 30;
+    return (Date.now() - d.getTime()) <= days * 86400000;
+  }
+
+  function renderTable() {
+    var mount = document.getElementById('positions-table');
+    var rows, columns;
+    if (view.tab === 'open') {
+      rows = DATA.open.filter(function (t) {
+        if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
+        return true;
+      }).map(function (t, i) {
+        var entry = Number(t.entry_price || 0), tp = t.tp_price != null ? Number(t.tp_price) : null;
+        var tpPct = tp && entry ? ((tp - entry) / entry) * 100 : null;
+        return { symbol: t.symbol, entry: entry, confidence: t.confidence, tpPct: tpPct, date: t.date || t.added_at || '', ai: t.ai_reasoning || t.reason || '' };
+      });
+      columns = [
+        { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+        { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
+        { key: 'entry', label: 'Price', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry); } },
+        { key: 'confidence', label: 'Confidence', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
+        { key: 'tpPct', label: 'Target', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tpPct == null ? '—' : '<span class="text-positive">' + App.fmtSigned(r.tpPct, 2) + '%</span>'; } },
+        { key: 'date', label: 'Last Updated', align: 'right', type: 'date', render: function (r) { return App.relTime(r.date); } },
+      ];
+      document.getElementById('cnt-open').textContent = rows.length;
+    } else {
+      rows = DATA.closed.filter(function (t) {
+        if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
+        if (!withinRange(t.date)) return false;
+        var st = String(t.status || '').toUpperCase();
+        if (view.statuses[st] === false) return false;
+        return true;
+      });
+      columns = [
+        { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+        { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
+        { key: 'entry_price', label: 'Price', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
+        { key: 'profit_pct', label: 'PnL %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
+        { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
+        { key: 'method', label: 'Method', render: function (r) { return App.esc(r.method || '—'); } },
+        { key: 'date', label: 'Last Updated', align: 'right', type: 'date', render: function (r) { return App.relTime(r.date); } },
+      ];
+      document.getElementById('cnt-closed').textContent = rows.length;
+    }
+    App.buildTable(mount, {
+      columns: columns, rows: rows, defaultSort: view.tab === 'open' ? 'confidence' : 'date', defaultDir: 'desc',
+      emptyTitle: view.tab === 'open' ? 'No open positions' : 'No closed trades',
+      emptyMsg: view.tab === 'open' ? 'Validated signals will appear here as they open.' : 'Realized trades will appear here once positions close.',
     });
   }
 
-  function esc(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  function initFeed() {
+    var feed = document.getElementById('live-feed');
+    var seen = {};
+    function push(d) {
+      if (!d) return;
+      var key = (d.symbol || '') + (d.ts || d.timestamp || '') + (d.message || '');
+      if (key && seen[key]) return; seen[key] = true;
+      var seed = feed.querySelector('.empty-state'); if (seed) seed.remove();
+      var div = document.createElement('div');
+      div.className = 'feed-item';
+      div.innerHTML = '<div><span class="fi-sym">' + App.esc(d.symbol || '—') + '</span> ' +
+        '<span class="badge badge-accent">' + App.esc(d.decision || d.gate || 'SIGNAL') + '</span>' +
+        '<div class="fi-reason">' + App.esc(d.ai_reasoning || d.message || '') + '</div></div>' +
+        '<span class="fi-time">' + App.esc(App.relTime(d.ts || d.timestamp)) + '</span>';
+      feed.prepend(div);
+      while (feed.children.length > 30) feed.removeChild(feed.lastChild);
+    }
+    if (DATA.open && DATA.open.length) { DATA.open.slice(0, 10).forEach(function (t) { push({ symbol: t.symbol, decision: t.gate || 'OPEN', ai_reasoning: t.ai_reasoning, ts: t.date }); }); }
+    App.connectSSE(function (type, data) {
+      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
+        push({ symbol: data.symbol, decision: data.gate || data.component, ai_reasoning: data.message, ts: data.timestamp });
+      }
+      if (data && data.symbol && (data.decision || data.ai_reasoning)) push(data);
+    });
   }
 })();
 </script>

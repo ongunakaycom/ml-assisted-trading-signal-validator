@@ -4,6 +4,9 @@
 .env.*
 *.key
 *.pem
+# Google OAuth client secret JSON — never commit
+*client_secret*.json
+client_secret*.json
 
 # Python
 __pycache__/

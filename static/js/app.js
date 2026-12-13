@@ -1,812 +1,635 @@
-/* ML Signal Validator — shared dashboard runtime (cookie-based edge auth).
- *
- * Auth now flows through Cloudflare Pages Functions:
- *   - Session cookie `msv_session` (HttpOnly, Secure, SameSite=Lax) set by
- *     /api/auth/login and /api/auth/google/callback, validated by /api/auth/me.
- *   - All telemetry API calls are proxied through /api/telemetry/<path> (BFF),
- *     which enforces the session and forwards a cryptographically signed user
- *     identity to the upstream Fly.io backend.
- *   - No secrets or tokens are ever stored in localStorage or exposed to the
- *   browser. The `msv_session` cookie is HttpOnly and sent automatically
- *     with credentials: 'include'.
- *
- * Data strategy: live-first via BFF proxy, with transparent fallback to
- * exported snapshots in ./static/data/*.json.
- */
+/* ==========================================================================
+   ML Signal Validator — Application runtime (classic script, window.App)
+   Cookie-based edge auth · BFF telemetry proxy · Cornix-grade UI helpers
+   ========================================================================== */
 (function () {
   'use strict';
 
-  var BASE = './static/data';
-  var API_BASE = '/api/telemetry'; // BFF proxy on the same origin
-  var AUTH_BASE = '/api/auth';     // Edge auth endpoints
-  var SESSION_COOKIE = 'msv_session';
+  var API_BASE = '/api/telemetry';
+  var AUTH_BASE = '/api/auth';
+  var SNAPSHOT_BASE = './static/data';
 
-  /* Session / auth state */
-  var sessionUser = null;   // { id, email, role, ... } or null
-  var authChecked = false;  // whether /api/auth/me has been polled
-  var authRequired = false; // set true after a 401/403 — stop live retries/SSE
-  var healthIntervalId = null;
-  var sseSource = null;
+  var state = {
+    user: null,
+    authRequired: false,
+    sse: null,
+    tickerTimer: null,
+    healthTimer: null,
+    live: false,
+  };
 
-  /* ---- Helpers ---- */
-  function esc(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  /* ---------------------------------------------------------------- helpers */
+  function esc(v) {
+    if (v == null) return '';
+    return String(v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
-
-  function round(v, dec) {
-    var p = Math.pow(10, dec || 0);
-    return Math.round((Number(v) || 0) * p) / p;
+  function isNil(v) { return v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v)); }
+  function num(v) { var n = Number(v); return isNaN(n) ? null : n; }
+  function fmtNum(v, dec) {
+    if (isNil(v)) return '—';
+    var n = Number(v); if (isNaN(n)) return '—';
+    try {
+      return n.toLocaleString('en-US', {
+        minimumFractionDigits: dec == null ? 0 : dec,
+        maximumFractionDigits: dec == null ? 2 : dec,
+      });
+    } catch (e) { return n.toFixed(dec == null ? 0 : dec); }
   }
-
+  function fmtMoney(v, dec) { var n = num(v); return n == null ? '—' : n.toFixed(dec == null ? 2 : dec); }
+  function fmtPct(v, dec) { var n = num(v); return n == null ? '—' : n.toFixed(dec == null ? 2 : dec) + '%'; }
+  function fmtSigned(v, dec) { var n = num(v); if (n == null) return '—'; return (n > 0 ? '+' : '') + n.toFixed(dec == null ? 2 : dec); }
+  function fmtPrice(v) {
+    var n = num(v); if (n == null) return '—';
+    if (n >= 1000) return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (n >= 1) return '$' + n.toFixed(3);
+    return '$' + n.toPrecision(4);
+  }
+  function fmtDate(s) {
+    if (isNil(s)) return '—';
+    var d = new Date(String(s).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return String(s);
+    return d.toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  function relTime(s) {
+    if (!s) return '—';
+    var d = new Date(String(s).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return String(s);
+    var diff = Math.round((Date.now() - d.getTime()) / 1000);
+    if (diff < 0) diff = 0;
+    if (diff < 60) return diff + 's ago';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    return Math.floor(diff / 86400) + 'd ago';
+  }
+  function pnlClass(v) { var n = num(v); if (n == null) return ''; return n >= 0 ? 'text-positive' : 'text-negative'; }
+  function round(v, d) { var p = Math.pow(10, d || 0); return Math.round((Number(v) || 0) * p) / p; }
   function parseDurationHours(d) {
     if (d == null) return 0;
     if (typeof d === 'number') return d;
-    var s = String(d).toLowerCase();
-    var total = 0;
-    var m = s.match(/([\d.]+)\s*d/); if (m) total += parseFloat(m[1]) * 24;
-    m = s.match(/([\d.]+)\s*h/); if (m) total += parseFloat(m[1]);
-    m = s.match(/([\d.]+)\s*m/); if (m) total += parseFloat(m[1]) / 60;
-    if (!total) { m = s.match(/^([\d.]+)$/); if (m) total = parseFloat(m[1]); }
-    return total;
+    var s = String(d).toLowerCase(), t = 0, m;
+    m = s.match(/([\d.]+)\s*d/); if (m) t += parseFloat(m[1]) * 24;
+    m = s.match(/([\d.]+)\s*h/); if (m) t += parseFloat(m[1]);
+    m = s.match(/([\d.]+)\s*m/); if (m) t += parseFloat(m[1]) / 60;
+    if (!t) { m = s.match(/^([\d.]+)$/); if (m) t = parseFloat(m[1]); }
+    return t;
+  }
+  function baseSymbol(s) { return String(s || '').replace(/USDC$|USD$|-USD$/, '').replace(/-/g, ''); }
+
+  var COLOR_POOL = ['#2563eb', '#7c3aed', '#0891b2', '#059669', '#d97706', '#db2777', '#4f46e5', '#0ea5e9'];
+  function symColor(sym) {
+    var h = 0; var s = String(sym || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0xffff;
+    return COLOR_POOL[h % COLOR_POOL.length];
+  }
+  function symIcon(sym) { return '<span class="sym-ico" style="background:' + symColor(sym) + '">' + esc(baseSymbol(sym).slice(0, 3).toUpperCase()) + '</span>'; }
+
+  /* --------------------------------------------------------------- badges */
+  function badgeStatus(status) {
+    var s = String(status || '').toUpperCase();
+    if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
+    if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
+    if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
+    if (s === 'MANUAL_CANCEL') return '<span class="badge badge-loss">Manual Cancel</span>';
+    if (s === 'IGNORED_FUTURES') return '<span class="badge badge-neutral">Ignored</span>';
+    if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
+    return s ? '<span class="badge badge-neutral">' + esc(status) + '</span>' : '<span class="badge badge-neutral">—</span>';
+  }
+  function badgeOutcome(o) {
+    var s = String(o || '').toLowerCase();
+    if (s === 'win') return '<span class="badge badge-win">Win</span>';
+    if (s === 'loss') return '<span class="badge badge-loss">Loss</span>';
+    if (s === 'open') return '<span class="badge badge-pending">Open</span>';
+    if (!s) return '<span class="badge badge-neutral">—</span>';
+    return '<span class="badge badge-neutral">' + esc(o) + '</span>';
   }
 
-  function isNil(v) {
-    return v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v));
+  /* --------------------------------------------------------------- theme */
+  function getTheme() { try { return localStorage.getItem('msv_theme') || 'light'; } catch (e) { return 'light'; } }
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  }
+  function setTheme(t) { try { localStorage.setItem('msv_theme', t); } catch (e) {} applyTheme(t); }
+  function toggleTheme() { var n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); return n; }
+  applyTheme(getTheme()); // apply ASAP to avoid flash
+
+  /* --------------------------------------------------------------- toasts */
+  function toast(msg, type) {
+    var wrap = document.querySelector('.toast-wrap');
+    if (!wrap) { wrap = document.createElement('div'); wrap.className = 'toast-wrap'; document.body.appendChild(wrap); }
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(function () { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(function () { el.remove(); }, 250); }, 3200);
   }
 
-  function fmtMoney(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    return num.toFixed(dec == null ? 2 : dec);
-  }
-
-  function fmtNum(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    try {
-      return num.toLocaleString(undefined, {
-        minimumFractionDigits: dec == null ? 0 : dec,
-        maximumFractionDigits: dec == null ? 2 : dec
-      });
-    } catch (e) {
-      return num.toFixed(dec == null ? 0 : dec);
-    }
-  }
-
-  function fmtPct(n, dec) {
-    if (isNil(n)) return '–';
-    var num = Number(n);
-    if (isNaN(num)) return '–';
-    return num.toFixed(dec == null ? 1 : dec) + '%';
-  }
-
-  function fmtDate(s) {
-    if (isNil(s)) return '–';
-    var d = new Date(String(s).replace(' ', 'T'));
-    if (isNaN(d.getTime())) return String(s);
-    return d.toLocaleString(undefined, {
-      year: 'numeric', month: 'short', day: '2-digit',
-      hour: '2-digit', minute: '2-minute'
-    });
-  }
-
-  /* ---- Auth (cookie-based) ---- */
-  function jsonHeaders(extra) {
-    var h = { 'Content-Type': 'application/json' };
-    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
-    return h;
-  }
-
-  async function apiAuth(path, opts) {
+  /* --------------------------------------------------------------- auth */
+  async function authReq(path, opts) {
     opts = opts || {};
     var res = await fetch(AUTH_BASE + path, {
       method: opts.method || 'GET',
-      headers: jsonHeaders(opts.headers),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {}),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
-      credentials: 'include', // send HttpOnly session cookie
+      credentials: 'include',
       cache: 'no-store',
     });
-    return res;
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    return { ok: res.ok, status: res.status, data: data };
   }
-
-  async function apiFetch(path, opts) {
-    opts = opts || {};
-    var res = await fetch(API_BASE + '/' + String(path).replace(/^\/+/, ''), {
-      method: opts.method || 'GET',
-      headers: opts.headers || {},
-      body: opts.body,
-      credentials: 'include', // BFF proxy reads the session cookie
-      cache: 'no-store',
-      redirect: 'manual',
-    });
-    if (res.status === 401 || res.status === 403) {
-      authRequired = true;
-      stopLive();
-    }
-    return res;
-  }
-
   async function checkSession() {
     try {
-      var res = await apiAuth('/me');
-      if (res.ok) {
-        sessionUser = await res.json();
-        authChecked = true;
-        return sessionUser;
+      var r = await authReq('/me');
+      if (r.ok && r.data && r.data.authenticated !== false) {
+        state.user = r.data.user || r.data;
+        return state.user;
       }
-      sessionUser = null;
-      authChecked = true;
-      return null;
-    } catch (e) {
-      sessionUser = null;
-      authChecked = true;
-      return null;
-    }
+    } catch (e) { /* ignore */ }
+    state.user = null;
+    return null;
   }
-
-  function isAuthenticated() {
-    return !!sessionUser && !authRequired;
+  async function login(email, password, remember) {
+    var r = await authReq('/login', { method: 'POST', body: { email: email, password: password, remember_me: !!remember } });
+    if (r.ok && r.data && r.data.user) state.user = r.data.user;
+    return r;
   }
-
-  function getUser() {
-    return sessionUser;
-  }
-
-  async function login(email, password, rememberMe) {
-    var res = await apiAuth('/login', {
-      method: 'POST',
-      body: { email: email, password: password, remember_me: rememberMe === true },
-    });
-    var data = await res.json().catch(function () { return {}; });
-    if (res.ok && data.user) {
-      sessionUser = data.user;
-      authChecked = true;
-      authRequired = false;
-    }
-    return { ok: res.ok, status: res.status, data: data };
-  }
-
   async function register(email, password) {
-    var res = await apiAuth('/register', {
-      method: 'POST',
-      body: { email: email, password: password },
-    });
-    var data = await res.json().catch(function () { return {}; });
-    return { ok: res.ok, status: res.status, data: data };
+    return authReq('/register', { method: 'POST', body: { email: email, password: password } });
   }
-
+  async function resendVerification(email) {
+    return authReq('/resend-verification', { method: 'POST', body: { email: email } });
+  }
   async function logout() {
-    try { await apiAuth('/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
-    sessionUser = null;
-    authChecked = true;
-    authRequired = false;
+    try { await authReq('/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    state.user = null;
     stopLive();
   }
+  function user() { return state.user; }
 
-  function stopLive() {
-    if (healthIntervalId) { clearInterval(healthIntervalId); healthIntervalId = null; }
-    if (sseSource) { try { sseSource.close(); } catch (e) {} sseSource = null; }
-  }
-
-  /* ---- Live fetching (via BFF proxy) ---- */
-  function timeoutSignal(ms) {
-    if (typeof AbortController === 'undefined') return { signal: undefined, clear: function () {} };
-    var ctrl = new AbortController();
-    var id = setTimeout(function () { ctrl.abort(); }, ms);
-    return { signal: ctrl.signal, clear: function () { clearTimeout(id); } };
-  }
-
-  function fetchLive(path, timeoutMs) {
-    if (authRequired) return Promise.reject(new Error('Auth required'));
-    var t = timeoutSignal(timeoutMs || 4000);
-    var headers = {};
-    return apiFetch(path, { headers: headers, signal: t.signal })
-      .then(function (res) {
-        t.clear();
-        if (res.status === 401 || res.status === 403) {
-          authRequired = true;
-          stopLive();
-          throw new Error('Live API auth required ' + res.status);
-        }
-        if (!res.ok) throw new Error('Live API ' + res.status);
-        return res.json();
-      })
-      .catch(function (err) {
-        t.clear();
-        throw err;
-      });
+  /* --------------------------------------------------------------- live data */
+  function fetchLive(path, opts) {
+    opts = opts || {};
+    if (state.authRequired) return Promise.reject(new Error('auth required'));
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, opts.timeout || 6000) : null;
+    return fetch(API_BASE + '/' + String(path).replace(/^\/+/, ''), {
+      headers: opts.headers || {},
+      credentials: 'include',
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined,
+    }).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if (res.status === 401 || res.status === 403) {
+        state.authRequired = true; stopLive();
+        throw new Error('auth ' + res.status);
+      }
+      if (!res.ok) throw new Error('api ' + res.status);
+      return res.json();
+    }).catch(function (e) { if (timer) clearTimeout(timer); throw e; });
   }
 
   function fetchSnapshot(name) {
-    return fetch(BASE + '/' + name + '?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('Snapshot ' + name + ' ' + res.status);
-        return res.json();
-      });
-  }
-
-  // Compatibility shim used by all root HTML pages: fetchJson('overall.json').
-  function fetchJson(name) {
-    return fetchLiveMapped(name)
-      .then(function (data) {
-        if (authRequired) return data;
-        return data;
-      })
-      .catch(function (err) {
-        if (window.console) console.warn('Live data for ' + name + ' failed (' + err.message + '), using snapshot.');
-        return fetchSnapshot(name).then(function (data) {
-          if (authRequired) { /* stay locked */ }
-          return data;
-        });
-      });
-  }
-
-  function fetchLiveMapped(name) {
-    var live;
-    switch (name) {
-      case 'overall.json':
-        live = fetchLive('overview');
-        return live.then(function (o) {
-          var r = (o && o.realized) || {};
-          var total = Number(r.total || 0);
-          var avg = Number(r.avg_profit || 0);
-          return {
-            total: total,
-            wins: Number(r.wins || 0),
-            losses: Number(r.losses || 0),
-            win_rate: Number(r.win_rate || 0),
-            avg_profit: avg,
-            total_profit: r.total_pnl != null ? Number(r.total_pnl) : round(avg * total, 2),
-            open_positions: o.open_positions || 0,
-            open_unrealized_pnl: o.open_unrealized_pnl != null ? o.open_unrealized_pnl : o.avg_unrealized_pnl,
-            avg_unrealized_pnl: o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl,
-            signals_per_cycle: o.signals_per_cycle,
-            manual_cancel: o.manual_cancel,
-            tickers: o.tickers,
-          };
-        });
-
-      case 'methods.json':
-        return liveTrades().then(aggregateMethods);
-
-      case 'monthly.json':
-        return liveTrades().then(aggregateMonthly);
-
-      case 'symbols.json':
-        return liveTrades().then(aggregateSymbols);
-
-      case 'trades_realized.json':
-        return liveTrades().then(function (rows) {
-          return rows.filter(function (t) { return t.outcome === 'win' || t.outcome === 'loss'; });
-        });
-
-      case 'trades.json':
-        return liveTrades();
-
-      case 'open_trades.json':
-        return fetchLive('signals/live').then(function (d) {
-          return (d && d.open) || [];
-        });
-
-      case 'active_signals.json':
-        return fetchLive('signals/live').then(function (d) {
-          return ((d && d.open) || []).map(function (t) {
-            var entry = Number(t.entry_price || 0);
-            var tp = t.tp_price != null ? Number(t.tp_price) : null;
-            return {
-              symbol: t.symbol,
-              entry_price: entry,
-              tp_price: tp,
-              tp_pct: tp && entry ? round(((tp - entry) / entry) * 100, 2) : null,
-              confidence: t.confidence,
-              reason: t.ai_reasoning || t.reason || t.method || 'live position',
-              added_at: t.date || t.added_at || ''
-            };
-          });
-        });
-
-      case 'funnel.json':
-        return fetchLive('funnel');
-
-      case 'health.json':
-        return fetchLive('health');
-
-      case 'logs_recent.json':
-        return fetchLive('logs/recent?limit=300');
-
-      default:
-        return Promise.reject(new Error('No live mapping for ' + name));
-    }
-  }
-
-  var _liveTradesCache = null;
-  var _liveTradesAt = 0;
-
-  function liveTrades() {
-    var now = Date.now();
-    if (_liveTradesCache && now - _liveTradesAt < 10000) {
-      return Promise.resolve(_liveTradesCache);
-    }
-    return fetchLive('trades?limit=1000').then(function (res) {
-      var rows = ((res && res.rows) || []).map(normalizeTrade);
-      _liveTradesCache = rows;
-      _liveTradesAt = Date.now();
-      return rows;
+    return fetch(SNAPSHOT_BASE + '/' + name + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('snapshot ' + r.status);
+      return r.json();
     });
   }
 
-  function normalizeTrade(t) {
-    var status = String(t.status || '').toUpperCase();
-    var outcome = t.outcome || (status === 'TP_HIT' ? 'win'
-      : (status === 'SL_HIT') ? 'loss'
-      : (status === 'MANUAL_CANCEL') ? 'ignored_test'
-      : (status === 'IGNORED_FUTURES') ? 'ignored_futures'
-      : (status === 'OPEN' ? 'open' : ''));
-    if (outcome) outcome = String(outcome).toLowerCase();
+  // Map logical dataset -> live BFF data with snapshot fallback.
+  function fetchMapped(name) {
+    return liveFor(name).catch(function () { return fetchSnapshot(name); });
+  }
+  function liveFor(name) {
+    switch (name) {
+      case 'overall.json':
+      case 'overview': return fetchLive('overview').then(mapOverview);
+      case 'methods.json': return liveTrades().then(aggregateMethods);
+      case 'monthly.json': return liveTrades().then(aggregateMonthly);
+      case 'symbols.json': return liveTrades().then(aggregateSymbols);
+      case 'trades_realized.json': return liveTrades().then(function (rows) { return rows.filter(isReal); });
+      case 'trades.json': return liveTrades();
+      case 'open_trades.json': return fetchLive('signals/live').then(function (d) { return (d && d.open) || []; });
+      case 'active_signals.json': return fetchLive('signals/live').then(function (d) { return (d && d.open) || []; });
+      case 'funnel.json': return fetchLive('funnel');
+      case 'health.json': return fetchLive('health');
+      case 'signals_live': return fetchLive('signals/live');
+      case 'logs_recent.json': return fetchLive('logs/recent?limit=300');
+      default: return Promise.reject(new Error('no mapping ' + name));
+    }
+  }
+  function mapOverview(o) {
+    var r = (o && o.realized) || {};
+    var total = Number(r.total || 0), avg = Number(r.avg_profit || 0);
     return {
-      id: t.id,
-      date: t.date || t.created_at || '',
-      symbol: t.symbol || t.base_symbol || '',
-      base_symbol: t.base_symbol || baseSymbol(t.symbol || ''),
-      method: t.method || '',
-      status: status,
-      outcome: outcome,
-      direction: t.direction || 'Long',
-      entry_price: t.entry_price,
-      tp1_price: t.tp1_price != null ? t.tp1_price : t.tp_price,
-      stop_loss_price: t.stop_loss_price,
-      sl_price: t.sl_price,
-      profit_pct: t.profit_pct,
-      duration: t.duration || '',
-      confidence: t.confidence,
-      imbalance_pct: t.imbalance_pct,
-      ai_reasoning: t.ai_reasoning,
-      raw: t
+      total: total, wins: Number(r.wins || 0), losses: Number(r.losses || 0),
+      win_rate: Number(r.win_rate || 0), avg_profit: avg,
+      total_profit: r.total_pnl != null ? Number(r.total_pnl) : round(avg * total, 2),
+      open_positions: o.open_positions || 0,
+      open_unrealized_pnl: o.open_unrealized_pnl != null ? o.open_unrealized_pnl : o.avg_unrealized_pnl,
+      avg_unrealized_pnl: o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl,
+      signals_per_cycle: o.signals_per_cycle,
+      manual_cancel: o.manual_cancel || { count: 0, avg_pnl: null },
+      tickers: o.tickers || {},
+      raw: o,
     };
   }
 
-  function baseSymbol(symbol) {
-    return String(symbol || '').replace(/USDC$|USD$|-USD$/, '').replace(/-/g, '');
+  var _tradesCache = null, _tradesAt = 0;
+  function liveTrades() {
+    var now = Date.now();
+    if (_tradesCache && now - _tradesAt < 10000) return Promise.resolve(_tradesCache);
+    return fetchLive('trades?limit=2000').then(function (res) {
+      var rows = ((res && res.rows) || []).map(normalizeTrade);
+      _tradesCache = rows; _tradesAt = Date.now(); return rows;
+    });
   }
+  function normalizeTrade(t) {
+    var status = String(t.status || '').toUpperCase();
+    var outcome = t.outcome || (status === 'TP_HIT' ? 'win' : status === 'SL_HIT' ? 'loss'
+      : status === 'MANUAL_CANCEL' ? 'ignored_test' : status === 'IGNORED_FUTURES' ? 'ignored_futures'
+      : status === 'OPEN' ? 'open' : '');
+    return {
+      id: t.id, date: t.date || t.created_at || '', symbol: t.symbol || t.base_symbol || '',
+      base_symbol: t.base_symbol || baseSymbol(t.symbol || ''), method: t.method || '',
+      status: status, outcome: String(outcome || '').toLowerCase(), direction: t.direction || 'Long',
+      entry_price: t.entry_price, tp1_price: t.tp1_price != null ? t.tp1_price : t.tp_price,
+      stop_loss_price: t.stop_loss_price, sl_price: t.sl_price, profit_pct: t.profit_pct,
+      duration: t.duration || '', confidence: t.confidence, imbalance_pct: t.imbalance_pct,
+      ai_reasoning: t.ai_reasoning, volume: t.volume != null ? t.volume : t.quote_volume,
+      raw: t,
+    };
+  }
+  function isWin(t) { var o = String(t.outcome || '').toLowerCase(); if (o === 'win') return true; if (o === 'loss') return false; return String(t.status || '').toUpperCase() === 'TP_HIT'; }
+  function isReal(t) { var o = String(t.outcome || '').toLowerCase(); return o === 'win' || o === 'loss'; }
 
   function aggregateMethods(trades) {
     var map = {};
     trades.forEach(function (t) {
       if (!isReal(t)) return;
-      var key = t.method || 'Unknown';
-      if (!map[key]) map[key] = { method: key, count: 0, wins: 0, total_profit: 0, duration: 0 };
-      var g = map[key];
-      g.count++;
-      if (isWin(t)) g.wins++;
-      g.total_profit += Number(t.profit_pct) || 0;
-      g.duration += parseDurationHours(t.duration);
+      var k = t.method || 'Unknown';
+      if (!map[k]) map[k] = { method: k, count: 0, wins: 0, total_profit: 0 };
+      map[k].count++; if (isWin(t)) map[k].wins++;
+      map[k].total_profit += Number(t.profit_pct) || 0;
     });
     return Object.keys(map).map(function (k) {
       var g = map[k];
-      return {
-        method: g.method,
-        count: g.count,
-        win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0,
-        avg_profit: g.count ? round(g.total_profit / g.count, 2) : 0,
-        total_profit: round(g.total_profit, 2),
-        avg_duration_hours: g.count ? round(g.duration / g.count, 1) : 0
-      };
+      return { method: g.method, count: g.count, win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0,
+        avg_profit: g.count ? round(g.total_profit / g.count, 2) : 0, total_profit: round(g.total_profit, 2) };
     }).sort(function (a, b) { return b.count - a.count; });
   }
-
   function aggregateMonthly(trades) {
     var map = {};
     trades.forEach(function (t) {
       if (!isReal(t)) return;
-      var month = String(t.date || '').slice(0, 7) || '—';
-      if (!map[month]) map[month] = { month: month, count: 0, wins: 0, total_profit: 0 };
-      var g = map[month];
-      g.count++;
-      if (isWin(t)) g.wins++;
-      g.total_profit += Number(t.profit_pct) || 0;
+      var m = String(t.date || '').slice(0, 7) || '—';
+      if (!map[m]) map[m] = { month: m, count: 0, wins: 0, total_profit: 0 };
+      map[m].count++; if (isWin(t)) map[m].wins++;
+      map[m].total_profit += Number(t.profit_pct) || 0;
     });
     return Object.keys(map).sort().reverse().map(function (k) {
       var g = map[k];
-      return {
-        month: g.month,
-        count: g.count,
-        win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0,
-        total_profit: round(g.total_profit, 2)
-      };
+      return { month: g.month, count: g.count, win_rate: g.count ? round((g.wins / g.count) * 100, 1) : 0, total_profit: round(g.total_profit, 2) };
     });
   }
-
   function aggregateSymbols(trades) {
     var map = {};
     trades.forEach(function (t) {
       if (!isReal(t)) return;
-      var sym = t.base_symbol || baseSymbol(t.symbol);
-      if (!map[sym]) map[sym] = { symbol: sym, total: 0, wins: 0, losses: 0, total_profit: 0, last_trade: '' };
-      var g = map[sym];
-      g.total++;
-      if (isWin(t)) g.wins++; else g.losses++;
+      var s = t.base_symbol || baseSymbol(t.symbol);
+      if (!map[s]) map[s] = { symbol: s, total: 0, wins: 0, losses: 0, total_profit: 0, last_trade: '' };
+      var g = map[s]; g.total++; if (isWin(t)) g.wins++; else g.losses++;
       g.total_profit += Number(t.profit_pct) || 0;
       if (!g.last_trade || String(t.date) > g.last_trade) g.last_trade = t.date;
     });
     return Object.keys(map).map(function (k) {
       var g = map[k];
-      return {
-        symbol: g.symbol,
-        total: g.total,
-        wins: g.wins,
-        losses: g.losses,
+      return { symbol: g.symbol, total: g.total, wins: g.wins, losses: g.losses,
         win_rate: g.total ? round((g.wins / g.total) * 100, 1) : 0,
-        avg_profit: g.total ? round(g.total_profit / g.total, 2) : 0,
-        total_profit: round(g.total_profit, 2),
-        last_trade: g.last_trade
-      };
+        avg_profit: g.total ? round(g.total_profit / g.total, 2) : 0, total_profit: round(g.total_profit, 2), last_trade: g.last_trade };
     }).sort(function (a, b) { return b.total - a.total; });
   }
 
-  function isWin(t) {
-    var o = String(t.outcome || '').toLowerCase();
-    if (o === 'win') return true;
-    if (o === 'loss') return false;
-    return String(t.status || '').toUpperCase() === 'TP_HIT';
-  }
-
-  function isReal(t) {
-    var o = String(t.outcome || '').toLowerCase();
-    return o === 'win' || o === 'loss';
-  }
-
-  /* ---- Badges ---- */
-  function badgeForOutcome(outcome) {
-    if (!outcome) return '<span class="badge badge-ignored">–</span>';
-    var o = String(outcome).toLowerCase();
-    if (o === 'win') return '<span class="badge badge-win">Win</span>';
-    if (o === 'loss') return '<span class="badge badge-loss">Loss</span>';
-    if (o === 'open') return '<span class="badge badge-pending">Open</span>';
-    return '<span class="badge badge-ignored">' + esc(outcome) + '</span>';
-  }
-
-  function badgeForStatus(status) {
-    if (!status) return '<span class="badge badge-ignored">–</span>';
-    var s = String(status).toUpperCase();
-    if (s === 'OPEN') return '<span class="badge badge-pending">Open</span>';
-    if (s === 'TP_HIT') return '<span class="badge badge-tp">TP Hit</span>';
-    if (s === 'SL_HIT') return '<span class="badge badge-sl">SL Hit</span>';
-    if (s === 'MANUAL_CANCEL') return '<span class="badge badge-loss">Manual Cancel</span>';
-    if (s === 'IGNORED_FUTURES') return '<span class="badge badge-ignored">Ignored</span>';
-    if (s === 'CLOSED') return '<span class="badge badge-win">Closed</span>';
-    return '<span class="badge badge-ignored">' + esc(status) + '</span>';
-  }
-
-  function pnlClass(v) {
-    var n = Number(v);
-    if (isNil(v) || isNaN(n)) return '';
-    return n >= 0 ? 'text-green' : 'text-red';
-  }
-
-  function holdingAge(dateStr) {
-    if (!dateStr) return '–';
-    var start = new Date(String(dateStr).replace(' ', 'T'));
-    if (isNaN(start.getTime())) return '–';
-    var ms = Date.now() - start.getTime();
-    if (ms < 0) ms = 0;
-    var mins = Math.floor(ms / 60000);
-    var hours = Math.floor(mins / 60);
-    var days = Math.floor(hours / 24);
-    if (days > 0) return days + 'd ' + (hours % 24) + 'h';
-    if (hours > 0) return hours + 'h ' + (mins % 60) + 'm';
-    return mins + 'm';
-  }
-
-  /* ---- Rendering helpers ---- */
-  function renderKpis(kpis) {
-    return kpis.map(function (k) {
-      return '<div class="kpi-card">' +
-        '<div class="kpi-label">' + esc(k.label) + '</div>' +
-        '<div class="kpi-value ' + (k.color || '') + '">' + (k.html != null ? k.html : esc(k.value)) + '</div>' +
-        '<div class="kpi-sub">' + (k.subHtml != null ? k.subHtml : esc(k.sub || '')) + '</div>' +
-        '</div>';
-    }).join('');
-  }
-
-  function buildTable(opts) {
-    var rows = opts.rows || [];
-    if (rows.length === 0) {
-      return '<div class="empty">' + esc(opts.emptyMsg || 'No records found.') + '</div>';
-    }
-    var thead = (opts.columns || []).map(function (c) {
-      return '<th class="' + (c.className || '') + '">' + esc(c.label) + '</th>';
-    }).join('');
-    var tbody = rows.map(function (r) {
-      return '<tr' + (opts.rowAttrs ? ' ' + opts.rowAttrs(r) : '') + '>' + opts.rowRenderer(r) + '</tr>';
-    }).join('');
-    return '<table><thead><tr>' + thead + '</tr></thead><tbody>' + tbody + '</tbody></table>';
-  }
-  function renderTable(opts) { return buildTable(opts); }
-
-  /* ---- Live stream (SSE via BFF proxy) ---- */
+  /* --------------------------------------------------------------- SSE */
   function connectSSE(onEvent) {
     if (typeof EventSource === 'undefined') return null;
-    if (authRequired) return null;
-    var url = API_BASE + '/stream';
-    var es = new EventSource(url);
-    sseSource = es;
-    var names = ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'];
-    names.forEach(function (name) {
+    if (state.sse) { try { state.sse.close(); } catch (e) {} state.sse = null; }
+    var es = new EventSource(API_BASE + '/stream');
+    state.sse = es;
+    ['log_line', 'heartbeat', 'cycle_complete', 'signal_event', 'message'].forEach(function (name) {
       es.addEventListener(name, function (e) {
-        var data = {};
-        try { data = JSON.parse(e.data); } catch (err) { data = { message: e.data }; }
-        try { onEvent(name, data); } catch (err) { /* keep stream alive */ }
+        var data; try { data = JSON.parse(e.data); } catch (err) { data = { message: e.data }; }
+        try { onEvent(name, data); } catch (err) {}
       });
     });
-    es.onopen = function () { if (!authRequired) {}; };
+    es.onopen = function () { setLive(true); };
     es.onerror = function () {
-      if (authRequired) { try { es.close(); } catch (e) {} sseSource = null; }
+      setLive(false);
+      if (state.authRequired) { try { es.close(); } catch (e) {} state.sse = null; }
     };
     return es;
   }
-
-  /* ---- Theme ---- */
-  function getTheme() {
-    try { return localStorage.getItem('msv_theme') || 'light'; } catch (e) { return 'light'; }
+  function setLive(v) {
+    state.live = v;
+    var el = document.getElementById('live-indicator');
+    if (el) {
+      el.className = 'live-badge ' + (v ? '' : 'connecting');
+      el.innerHTML = '<span class="dot ' + (v ? 'dot-pulse' : '') + '"></span>' + (v ? 'LIVE' : 'CONNECTING');
+    }
   }
-  function setTheme(theme) {
-    try { localStorage.setItem('msv_theme', theme); } catch (e) {}
-    var root = document.documentElement;
-    if (theme === 'dark') root.setAttribute('data-theme', 'dark');
-    else root.removeAttribute('data-theme');
-    var btn = document.getElementById('btn-theme-toggle');
-    if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
-  }
-  function toggleTheme() {
-    var cur = getTheme();
-    setTheme(cur === 'dark' ? 'light' : 'dark');
+  function stopLive() {
+    if (state.sse) { try { state.sse.close(); } catch (e) {} state.sse = null; }
+    if (state.tickerTimer) { clearInterval(state.tickerTimer); state.tickerTimer = null; }
+    if (state.healthTimer) { clearInterval(state.healthTimer); state.healthTimer = null; }
   }
 
-  /* ---- Navbar (workspace shell) ---- */
-  function renderWorkspaceNav(activePage) {
-    var pages = [
-      { href: 'dashboard.html', label: 'Dashboard', icon: '📊' },
-      { href: 'trades.html', label: 'Trades', icon: '💱' },
-      { href: 'open-trades.html', label: 'Open Trades', icon: '📈' },
-      { href: 'signals.html', label: 'Signals', icon: '📡' },
-      { href: 'performance.html', label: 'Performance', icon: '📈' },
-      { href: 'symbols.html', label: 'Symbols', icon: '🪙' },
-      { href: 'blacklist.html', label: 'Blacklist', icon: '🚫' },
-    ];
-    var links = pages.map(function (p) {
-      var active = activePage === p.href ? 'active' : '';
-      return '<button class="nav-item ' + active + '" onclick="location.href=\'./' + p.href + '\'">' +
-        '<span class="nav-icon">' + esc(p.icon) + '</span>' + esc(p.label) + '</button>';
+  /* --------------------------------------------------------------- table */
+  // config: { columns:[{key,label,align,type,render}], rows, emptyTitle, emptyMsg, loading }
+  function buildTable(mount, config) {
+    if (!mount) return;
+    var columns = config.columns || [];
+    var rows = config.rows || [];
+    if (config.loading) { mount.innerHTML = skeletonTable(columns.length); return; }
+    if (!rows.length) {
+      mount.innerHTML = emptyState(config.emptyTitle || 'No data yet', config.emptyMsg || 'Nothing to show here for the current view.');
+      return;
+    }
+    var sortKey = config.defaultSort || null, sortDir = config.defaultDir || 'desc';
+    function sorted(arr) {
+      if (!sortKey) return arr;
+      var col = columns.filter(function (c) { return c.key === sortKey; })[0];
+      var type = col ? col.type : 'str';
+      return arr.slice().sort(function (a, b) {
+        var av = a[sortKey], bv = b[sortKey];
+        if (type === 'num') { av = num(av) == null ? -Infinity : num(av); bv = num(bv) == null ? -Infinity : num(bv); return sortDir === 'asc' ? av - bv : bv - av; }
+        if (type === 'date') { av = new Date(String(av || '')).getTime() || 0; bv = new Date(String(bv || '')).getTime() || 0; return sortDir === 'asc' ? av - bv : bv - av; }
+        av = String(av || '').toLowerCase(); bv = String(bv || '').toLowerCase();
+        return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+      });
+    }
+    function render() {
+      var thead = columns.map(function (c) {
+        var ind = c.key === sortKey ? (sortDir === 'asc' ? '↑' : '↓') : '';
+        return '<th class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' sortable" data-key="' + esc(c.key) + '">' +
+          esc(c.label) + '<span class="sort-ind">' + ind + '</span></th>';
+      }).join('');
+      var body = sorted(rows).map(function (r) {
+        return '<tr>' + columns.map(function (c) {
+          return '<td class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' ' + (c.tnum ? 'tnum' : '') + '">' + c.render(r) + '</td>';
+        }).join('') + '</tr>';
+      }).join('');
+      mount.innerHTML = '<div class="table-scroll"><table class="data"><thead><tr>' + thead + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+      mount.querySelectorAll('th.sortable').forEach(function (th) {
+        th.addEventListener('click', function () {
+          var k = th.getAttribute('data-key');
+          if (k === sortKey) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+          else { sortKey = k; sortDir = 'desc'; }
+          render();
+        });
+      });
+    }
+    render();
+  }
+  function skeletonTable(cols) {
+    var head = '<tr>' + Array(cols).fill('<th>&nbsp;</th>').join('') + '</tr>';
+    var body = Array(6).fill('<tr class="skeleton-row">' + Array(cols).fill('<td><div class="skeleton" style="width:' + (50 + Math.random() * 40) + '%"></div></td>').join('') + '</tr>').join('');
+    return '<div class="table-scroll"><table class="data"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function emptyState(title, msg) {
+    return '<div class="empty-state"><div class="es-ico">◔</div><h3>' + esc(title) + '</h3><p>' + esc(msg) + '</p></div>';
+  }
+
+  /* --------------------------------------------------------------- icons */
+  var ICO = {
+    overview: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/></svg>',
+    signals: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>',
+    open: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v5h-5"/></svg>',
+    trades: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>',
+    perf: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
+    symbols: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h4M9.5 13.5h4" stroke-linecap="round"/></svg>',
+    blacklist: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M6 6l12 12" stroke-linecap="round"/></svg>',
+    bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+    chevron: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
+    collapse: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg>',
+    sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.5L6 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.5-2-1.5c.1-.3.1-.7.1-1z"/></svg>',
+    logout: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+  };
+
+  var NAV = [
+    { key: 'overview', label: 'Overview', href: 'dashboard.html', icon: ICO.overview },
+    { key: 'signals', label: 'Signals', href: 'signals.html', icon: ICO.signals },
+    { key: 'open', label: 'Open Positions', href: 'open-trades.html', icon: ICO.open },
+    { key: 'trades', label: 'Trade History', href: 'trades.html', icon: ICO.trades },
+    { key: 'perf', label: 'Performance', href: 'performance.html', icon: ICO.perf },
+    { key: 'symbols', label: 'Symbols', href: 'symbols.html', icon: ICO.symbols },
+    { key: 'blacklist', label: 'Blacklist', href: 'blacklist.html', icon: ICO.blacklist },
+  ];
+  function navMeta(key) { for (var i = 0; i < NAV.length; i++) if (NAV[i].key === key) return NAV[i]; return NAV[0]; }
+
+  /* --------------------------------------------------------------- shell */
+  function initials(u) { var s = (u && (u.display_name || u.email)) || 'U'; return s.replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase(); }
+  function uid(u) {
+    if (!u) return '————';
+    return String(u.uid || u.id || '').slice(0, 8).toUpperCase() || '————';
+  }
+
+  function renderShell(activeKey) {
+    var u = state.user || {};
+    var nav = NAV.map(function (n) {
+      var active = n.key === activeKey ? 'active' : '';
+      return '<button class="nav-item ' + active + '" data-nav="' + n.href + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
     }).join('');
-    var user = sessionUser || {};
-    var initials = (user.email || 'U').split('@')[0].slice(0, 2).toUpperCase();
+
     return '' +
-    '<div class="sidebar">' +
-    '  <div class="sidebar-header">' +
-    '    <div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
-    '  </div>' +
-    '  <div class="sidebar-nav">' + links + '</div>' +
-    '  <div class="sidebar-footer">' +
-    '    <div class="user-card">' +
-    '      <div class="user-avatar">' + esc(initials) + '</div>' +
-    '      <div class="user-info">' +
-    '        <div class="user-name">' + esc(user.display_name || user.email || 'User') + '</div>' +
-    '        <div class="user-email">' + esc(user.email) + ' <span style="opacity:0.7;">[' + esc(user.role || 'viewer') + ']</span></div>' +
-    '      </div>' +
-    '    </div>' +
-    '    <button class="btn btn-sm" id="btn-sign-out-workspace">Sign out</button>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="topbar">' +
-    '  <div class="topbar-left">' +
-    '    <button class="btn btn-sm btn-outline" id="btn-toggle-sidebar" style="display:none;">☰</button>' +
-    '    <div class="brand"><div class="brand-box">MSV</div><div class="brand-name">ML Signal Validator</div></div>' +
-    '  </div>' +
-    '  <div class="topbar-center">' +
-    '    <div class="ticker-bar" id="ticker-bar"><span class="muted">Loading market data…</span></div>' +
-    '  </div>' +
-    '  <div class="topbar-right">' +
-    '    <span id="live-badge" class="live-badge connecting" data-live-badge><span class="status-dot"></span>CONNECTING</span>' +
-    '    <button class="theme-toggle" id="btn-theme-toggle" title="Toggle dark mode">🌙</button>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="main" id="workspace-main">' +
-    '  <div id="workspace-content"></div>' +
+    '<div class="app" id="app-shell">' +
+      '<aside class="sidebar">' +
+        '<div class="sidebar-head">' +
+          '<div class="sidebar-brand"><div class="logo">MSV</div><div class="brand-text"><div class="brand-name">Signal Validator</div><div class="brand-tag">Spot Engine</div></div></div>' +
+        '</div>' +
+        '<div class="ws-dropdown" title="Workspace">' +
+          '<div class="ws-avatar">AI</div>' +
+          '<div class="ws-meta"><div class="ws-title">Workspaces</div><div class="ws-name">Admin Interface</div></div>' +
+          '<span class="chev">' + ICO.chevron + '</span>' +
+        '</div>' +
+        '<nav class="nav">' +
+          '<div class="nav-section">Navigation</div>' + nav +
+        '</nav>' +
+        '<div class="sidebar-foot">' +
+          '<div class="sidebar-foot-links">' +
+            '<button class="sidebar-foot-link" id="nav-settings"><span>' + ICO.settings + '</span><span class="sidebar-foot-text">Settings</span></button>' +
+            '<button class="sidebar-foot-link" id="nav-logout"><span>' + ICO.logout + '</span><span class="sidebar-foot-text">Log out</span></button>' +
+          '</div>' +
+          '<button class="sidebar-collapse-btn" id="sidebar-collapse">' + ICO.collapse + '<span class="sidebar-foot-text">Collapse</span></button>' +
+        '</div>' +
+      '</aside>' +
+      '<div class="backdrop" id="backdrop"></div>' +
+      '<div class="main-col">' +
+        '<header class="app-header">' +
+          '<div class="header-title">' +
+            '<span class="h-title" id="section-title">' + esc(navMeta(activeKey).label) + '</span>' +
+            '<span class="h-badge badge badge-accent"><span class="dot"></span>Coinbase Spot Engine</span>' +
+          '</div>' +
+          '<div class="header-tickers" id="header-tickers"></div>' +
+          '<div class="header-right">' +
+            '<span class="live-badge connecting" id="live-indicator"><span class="dot"></span>CONNECTING</span>' +
+            '<button class="icon-btn" id="bell-btn" title="Alerts">' + ICO.bell + '<span class="notif-dot"></span></button>' +
+            '<button class="avatar-btn" id="avatar-btn" aria-haspopup="true" aria-expanded="false">' +
+              '<span class="avatar">' + esc(initials(u)) + '</span>' +
+              '<span class="avatar-meta"><span class="avatar-name">' + esc((u.display_name || u.email || 'User').split('@')[0]) + '</span><span class="avatar-role">' + esc(u.role || 'viewer') + '</span></span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="popover" id="profile-popover">' +
+            '<div class="popover-head">' +
+              '<span class="avatar">' + esc(initials(u)) + '</span>' +
+              '<div><div class="po-name">' + esc(u.display_name || 'User') + '</div><div class="po-mail">' + esc(u.email || '') + '</div></div>' +
+            '</div>' +
+            '<div class="popover-meta">' +
+              '<div class="meta-chip"><div class="mc-label">UID</div><div class="mc-val">' + esc(uid(u)) + '</div></div>' +
+              '<div class="meta-chip"><div class="mc-label">Role</div><div class="mc-val" style="text-transform:capitalize">' + esc(u.role || 'viewer') + '</div></div>' +
+            '</div>' +
+            '<div class="popover-list">' +
+              '<button class="popover-item" id="theme-toggle-item"><span>' + ICO.moon + '</span><span class="pi-spacer">Dark Mode</span><label class="switch"><input type="checkbox" id="theme-switch"><span class="track"></span></label></button>' +
+              '<button class="popover-item" id="pop-settings"><span>' + ICO.settings + '</span><span>Settings</span></button>' +
+              '<button class="popover-item danger" id="pop-logout"><span>' + ICO.logout + '</span><span>Log out</span></button>' +
+            '</div>' +
+          '</div>' +
+        '</header>' +
+        '<main class="app-content" id="app-content"></main>' +
+      '</div>' +
     '</div>';
   }
 
-  function initTicker() {
-    // Load tickers once from overview (already fetched on dashboard), then poll lightly.
-    var tickersEl = document.getElementById('ticker-bar');
-    if (!tickersEl) return;
-    function render(tickers) {
-      var html = '';
-      ['BTC-USDC', 'ETH-USDC'].forEach(function (sym) {
-        var t = (tickers && tickers[sym]) || { price: null, change_pct: null };
-        var price = t.price == null ? '–' : '$' + Number(t.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        var change = t.change_pct == null ? '–' : (t.change_pct >= 0 ? '+' : '') + t.change_pct + '%';
-        var cls = t.change_pct == null ? '' : (t.change_pct >= 0 ? 'pos' : 'neg');
-        html += '<div class="ticker-item"><span class="ticker-symbol">' + esc(sym) + '</span>' +
-          '<span class="ticker-price">' + esc(price) + '</span>' +
-          '<span class="ticker-change ' + esc(cls) + '">' + esc(change) + '</span></div>';
-      });
-      tickersEl.innerHTML = html;
-    }
-    render({});
-    // Refresh tickers every 30s via overview (cheap, cached on backend).
-    setInterval(function () {
-      if (authRequired) return;
-      fetchLive('overview', 5000).then(function (o) {
-        render((o && o.tickers) || {});
-      }).catch(function () { /* keep last values */ });
-    }, 30000);
-  }
-
-  /* ---- Boot: check session, then route ---- */
-  function boot() {
-    checkSession().then(function (user) {
-      var isAuthPage = /(login|register)\.html$/.test(window.location.pathname);
-      if (user) {
-        // Already authenticated: go to dashboard unless on login/register.
-        if (isAuthPage) { location.replace('./dashboard.html'); return; }
-        renderWorkspace();
-      } else {
-        // Not authenticated: show login unless on public landing.
-        if (isAuthPage) { renderAuthPage(); }
-        else { renderPublicLanding(); }
-      }
+  function mountShell() {
+    // Sidebar collapse (desktop) / open (mobile)
+    var shell = document.getElementById('app-shell');
+    var collapseBtn = document.getElementById('sidebar-collapse');
+    if (collapseBtn) collapseBtn.addEventListener('click', function () {
+      if (window.innerWidth <= 820) { closeMobileNav(); }
+      else shell.classList.toggle('sidebar-collapsed');
     });
-  }
-
-  function renderWorkspace() {
-    var path = window.location.pathname;
-    var activePage = path === '/' || path.endsWith('index.html') ? 'dashboard.html' : path.split('/').pop();
-    if (!activePage || activePage === 'index.html') activePage = 'dashboard.html';
-    document.body.innerHTML = renderWorkspaceNav(activePage) + '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
-    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
-      e.preventDefault(); logout(); location.replace('./login.html');
+    // Mobile: avatar? use collapse btn as toggle too
+    document.querySelectorAll('[data-nav]').forEach(function (b) {
+      b.addEventListener('click', function () { location.href = './' + b.getAttribute('data-nav'); });
     });
-    document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
-    setTheme(getTheme());
-    initTicker();
+    // Mobile nav open via live badge? Provide tap on brand for small screens
+    var brand = document.querySelector('.sidebar-brand');
+    if (brand) brand.addEventListener('click', function () {
+      if (window.innerWidth <= 820) shell.classList.toggle('sidebar-open');
+    });
+    var backdrop = document.getElementById('backdrop');
+    if (backdrop) backdrop.addEventListener('click', closeMobileNav);
 
-    // Mobile sidebar toggle
-    var btnToggle = document.getElementById('btn-toggle-sidebar');
-    var backdrop = document.getElementById('sidebar-backdrop');
-    var sidebar = document.querySelector('.sidebar');
-    if (btnToggle && backdrop && sidebar) {
-      btnToggle.style.display = 'inline-flex';
-      btnToggle.addEventListener('click', function () {
-        var open = document.body.classList.toggle('sidebar-open');
-        backdrop.classList.toggle('open', open);
+    // Profile popover
+    var avatarBtn = document.getElementById('avatar-btn');
+    var pop = document.getElementById('profile-popover');
+    if (avatarBtn && pop) {
+      avatarBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var open = pop.classList.toggle('open');
+        avatarBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
-      backdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-open');
-        backdrop.classList.remove('open');
-      });
+      document.addEventListener('click', function (e) { if (pop.classList.contains('open') && !pop.contains(e.target) && e.target !== avatarBtn) pop.classList.remove('open'); });
     }
+    // Theme switch
+    var sw = document.getElementById('theme-switch');
+    if (sw) {
+      sw.checked = getTheme() === 'dark';
+      sw.addEventListener('change', function () { setTheme(sw.checked ? 'dark' : 'light'); });
+    }
+    var themeItem = document.getElementById('theme-toggle-item');
+    // clicking the row toggles switch (except on the switch itself)
+    if (themeItem && sw) themeItem.addEventListener('click', function (e) { if (e.target !== sw) { sw.checked = !sw.checked; setTheme(sw.checked ? 'dark' : 'light'); } });
+
+    // Logout buttons
+    ['nav-logout', 'pop-logout'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', doLogout);
+    });
+    ['nav-settings', 'pop-settings'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function () { toast('Settings coming soon.', 'ok'); });
+    });
+    var bell = document.getElementById('bell-btn');
+    if (bell) bell.addEventListener('click', function () { toast('No new alerts.', 'ok'); });
+
+    initTickers();
+  }
+  function closeMobileNav() { var s = document.getElementById('app-shell'); if (s) s.classList.remove('sidebar-open'); var b = document.getElementById('backdrop'); if (b) b.classList.remove('open'); }
+
+  function doLogout() { logout().then(function () { location.replace('./login.html'); }); }
+
+  /* --------------------------------------------------------------- tickers */
+  function renderTickers(t) {
+    t = t || {};
+    var el = document.getElementById('header-tickers');
+    if (!el) return;
+    el.innerHTML = ['BTC-USDC', 'ETH-USDC'].map(function (sym) {
+      var d = t[sym] || {};
+      var price = isNil(d.price) ? '—' : fmtPrice(d.price);
+      var chg = isNil(d.change_pct) ? '—' : fmtSigned(d.change_pct, 2) + '%';
+      var cls = isNil(d.change_pct) ? '' : (d.change_pct >= 0 ? 'pos' : 'neg');
+      return '<div class="ticker"><span class="t-sym">' + sym.replace('-', '/') + '</span><span class="t-price">' + price + '</span><span class="t-chg ' + cls + '">' + chg + '</span></div>';
+    }).join('');
+  }
+  function initTickers() {
+    renderTickers({});
+    if (state.tickerTimer) clearInterval(state.tickerTimer);
+    function poll() {
+      if (state.authRequired) return;
+      fetchLive('overview', { timeout: 6000 }).then(function (o) { renderTickers(o.tickers || {}); }).catch(function () {});
+    }
+    poll();
+    state.tickerTimer = setInterval(poll, 30000);
   }
 
-  function renderAuthPage() {
-    // Default: if on login.html, show login form; register.html shows register form.
-    // The HTML files themselves contain the form markup; this JS just wires auth handlers.
+  /* --------------------------------------------------------------- boot */
+  async function boot(activeKey, renderContent) {
+    var u = await checkSession();
+    if (!u) {
+      var next = location.pathname.split('/').pop() || 'dashboard.html';
+      location.replace('./login.html?next=' + encodeURIComponent(next));
+      return;
+    }
+    document.body.innerHTML = renderShell(activeKey);
+    mountShell();
+    connectSSE(function () {}); // establishes LIVE indicator
+    var content = document.getElementById('app-content');
+    try { await renderContent(content, u); }
+    catch (e) { content.innerHTML = emptyState('Could not load data', 'The telemetry API is unavailable right now. Please retry shortly.'); }
   }
 
-  function renderPublicLanding() {
-    // index.html contains its own landing markup; this JS wires the login/register links.
-  }
-
-  function startHealth() {
-    if (healthIntervalId) return;
-    healthIntervalId = setInterval(function () {
-      if (authRequired) return;
-      fetchLive('health', 5000).then(function (h) {
-        var badge = document.getElementById('live-badge');
-        if (badge) {
-          badge.className = 'live-badge live';
-          badge.innerHTML = '<span class="status-dot"></span>LIVE';
-        }
-        var detail = document.getElementById('health-metrics');
-        if (detail && h) {
-          var regime = h.btc_regime || 'NORMAL';
-          detail.innerHTML =
-            '<span class="pill">Uptime ' + Math.round(h.uptime_s || 0) + 's</span>' +
-            '<span class="pill">Cycle #' + esc(h.cycle == null ? '—' : h.cycle) + '</span>' +
-            '<span class="pill ' + (regime === 'NORMAL' ? 'text-green' : 'text-red') + '">BTC ' + esc(regime) + '</span>';
-        }
-      }).catch(function () {
-        if (authRequired) return;
-        var badge = document.getElementById('live-badge');
-        if (badge) {
-          badge.className = 'live-badge offline';
-          badge.innerHTML = '<span class="status-dot"></span>OFFLINE';
-        }
-      });
-    }, 30000);
-    // initial
-    fetchLive('health', 5000).catch(function () {});
-  }
-
-  // ---- Global API surface (used by HTML pages) ----
-  var api = {
-    BASE: BASE,
-    API_BASE: API_BASE,
-    checkSession: checkSession,
-    isAuthenticated: isAuthenticated,
-    getUser: getUser,
-    login: login,
-    register: register,
-    logout: logout,
-    fetchLive: fetchLive,
-    fetchSnapshot: fetchSnapshot,
-    fetchJson: fetchJson,
-    fetchApi: apiFetch,
-    startHealth: startHealth,
-    connectSSE: connectSSE,
-    stopLive: stopLive,
-    renderKpis: renderKpis,
-    buildTable: buildTable,
-    renderTable: renderTable,
-    esc: esc,
-    fmtMoney: fmtMoney,
-    fmtNum: fmtNum,
-    fmtPct: fmtPct,
-    fmtDate: fmtDate,
-    pnlClass: pnlClass,
-    holdingAge: holdingAge,
-    badgeForOutcome: badgeForOutcome,
-    badgeForStatus: badgeForStatus,
-    normalizeTrade: normalizeTrade,
-    aggregateMethods: aggregateMethods,
-    aggregateMonthly: aggregateMonthly,
+  /* --------------------------------------------------------------- export */
+  var App = {
+    // auth
+    checkSession: checkSession, login: login, register: register, resendVerification: resendVerification,
+    logout: logout, user: user, doLogout: doLogout,
+    // data
+    fetchLive: fetchLive, fetchMapped: fetchMapped, liveTrades: liveTrades, connectSSE: connectSSE, stopLive: stopLive,
+    // format
+    esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
+    fmtDate: fmtDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,
+    baseSymbol: baseSymbol, symIcon: symIcon, symColor: symColor,
+    // badges
+    badgeStatus: badgeStatus, badgeOutcome: badgeOutcome,
+    // data transforms
+    normalizeTrade: normalizeTrade, aggregateMethods: aggregateMethods, aggregateMonthly: aggregateMonthly,
     aggregateSymbols: aggregateSymbols,
-    parseDurationHours: parseDurationHours,
-    toggleTheme: toggleTheme,
-    setTheme: setTheme,
-    getTheme: getTheme,
-    // Legacy aliases
-    signOut: signOutLegacy,
-    setAuthToken: setAuthTokenLegacy,
-    verifyToken: verifyTokenLegacy,
-    showAuthGate: showAuthGateLegacy,
-    hideAuthGate: hideAuthGateLegacy,
-    renderNavbar: renderWorkspaceNav,
+    // ui
+    buildTable: buildTable, emptyState: emptyState, skeletonTable: skeletonTable, toast: toast,
+    theme: { get: getTheme, set: setTheme, toggle: toggleTheme },
+    icons: ICO, nav: NAV,
+    // boot
+    boot: boot,
+    state: state,
   };
+  window.App = App;
 
-  Object.keys(api).forEach(function (key) {
-    try { window[key] = api[key]; } catch (e) { /* ignore */ }
-  });
-
-  // Backward-compatible aliases for legacy pages.
-  function signOutLegacy() { logout(); location.replace('./login.html'); }
-  function setAuthTokenLegacy() { /* cookie-based auth: no-op */ }
-  function verifyTokenLegacy(token, onResult) {
-    checkSession().then(function () { onResult(!!sessionUser && !authRequired); });
-  }
-  function showAuthGateLegacy() { /* handled by checkSession routing */ }
-  function hideAuthGateLegacy() { /* no-op */ }
-
-  // Global sign-out handler
-  document.addEventListener('click', function (e) {
-    if (e.target && e.target.id === 'btn-sign-out-workspace') {
-      e.preventDefault();
-      logout();
-      location.replace('./login.html');
-    }
-  }, true);
-
-  // Boot on ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  // Legacy aliases so older inline snippets keep working.
+  window.esc = esc; window.fmtDate = fmtDate; window.fmtMoney = fmtMoney; window.fmtNum = fmtNum;
+  window.fmtPct = fmtPct; window.pnlClass = pnlClass; window.badgeForStatus = badgeStatus;
+  window.badgeForOutcome = badgeOutcome;
 })();

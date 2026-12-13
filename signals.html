@@ -1,122 +1,49 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Signals — ML Signal Validator</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
-<div id="workspace-root"></div>
-
-<script src="./static/js/app.js?v=4"></script>
+<div id="app-root"></div>
+<script src="./static/js/app.js?v=5"></script>
 <script>
 (function () {
   'use strict';
-
-  api.checkSession().then(function (user) {
-    if (!user) { location.replace('./login.html?next=signals.html'); return; }
-    document.getElementById('workspace-root').innerHTML = api.renderWorkspaceNav('signals.html') +
-      '<div class="sidebar-backdrop" id="sidebar-backdrop"></div>';
-    document.getElementById('btn-sign-out-workspace').addEventListener('click', function (e) {
-      e.preventDefault(); api.logout(); location.replace('./login.html');
-    });
-    document.getElementById('btn-theme-toggle').addEventListener('click', api.toggleTheme);
-    api.setTheme(api.getTheme());
-    api.startHealth();
-
-    var btnToggle = document.getElementById('btn-toggle-sidebar');
-    var backdrop = document.getElementById('sidebar-backdrop');
-    var sidebar = document.querySelector('.sidebar');
-    if (btnToggle && backdrop && sidebar) {
-      btnToggle.style.display = 'inline-flex';
-      btnToggle.addEventListener('click', function () {
-        var open = document.body.classList.toggle('sidebar-open');
-        backdrop.classList.toggle('open', open);
-      });
-      backdrop.addEventListener('click', function () {
-        document.body.classList.remove('sidebar-open');
-        backdrop.classList.remove('open');
-      });
-    }
-
-    var main = document.getElementById('workspace-main');
-    main.innerHTML = '' +
-    '<div class="page-header">' +
-    '  <div>' +
-    '    <h1>Signals</h1>' +
-    '    <p class="page-subtitle">Live signal events and AI verdicts streamed via SSE through the BFF proxy.</p>' +
-    '  </div>' +
-    '</div>' +
-    '<div class="card">' +
-    '  <div class="card-body">' +
-    '    <div id="signal-feed" class="feed">' +
-    '      <p class="feed-empty">Connecting to live signal feed…</p>' +
-    '    </div>' +
-    '  </div>' +
-    '</div>';
+  App.boot('signals', async function (content) {
+    content.innerHTML =
+      '<div class="content-head"><div><h1>Signals</h1><div class="ch-sub">Live signal events and AI verdicts streamed over SSE.</div></div>' +
+      '<div class="spacer"></div><span class="badge badge-neutral">Live stream</span></div>' +
+      '<div class="table-card"><div class="feed" id="signal-feed"><div class="empty-state" style="padding:40px;"><p>Connecting to live signal feed…</p></div></div></div>';
 
     var feed = document.getElementById('signal-feed');
-
-    function pushFeed(data) {
-      if (!data) return;
-      var seed = feed.querySelector('.feed-empty');
-      if (seed) seed.remove();
+    var seen = {};
+    function push(d) {
+      if (!d) return;
+      var key = (d.symbol || '') + (d.ts || d.timestamp || '') + (d.message || '');
+      if (key && seen[key]) return; seen[key] = true;
+      var seed = feed.querySelector('.empty-state'); if (seed) seed.remove();
       var div = document.createElement('div');
       div.className = 'feed-item';
-      div.innerHTML = '' +
-        '<div>' +
-        '<span class="feed-symbol">' + esc(data.symbol || '—') + '</span>' +
-        '<span class="badge badge-ignored" style="margin-left:0.4rem">' + esc(data.decision || data.gate || 'SIGNAL') + '</span>' +
-        '<div class="feed-reason">' + esc(data.ai_reasoning || data.message || '') + '</div>' +
-        '</div>' +
-        '<span class="feed-time">' + esc(data.ts || api.fmtDate(data.timestamp) || '') + '</span>';
+      div.innerHTML = '<div><span class="fi-sym">' + App.esc(d.symbol || '—') + '</span> ' +
+        '<span class="badge badge-accent">' + App.esc(d.decision || d.gate || 'SIGNAL') + '</span>' +
+        '<div class="fi-reason">' + App.esc(d.ai_reasoning || d.message || '') + '</div></div>' +
+        '<span class="fi-time">' + App.esc(App.relTime(d.ts || d.timestamp)) + '</span>';
       feed.prepend(div);
-      while (feed.children.length > 50) feed.removeChild(feed.lastChild);
+      while (feed.children.length > 60) feed.removeChild(feed.lastChild);
     }
-
-    // Initial snapshot
     try {
-      api.fetchLive('signals/live').then(function (live) {
-        var items = (live && live.recent_ai) || [];
-        if (items.length) {
-          feed.innerHTML = '';
-          items.slice(0, 20).forEach(pushFeed);
-        } else if (live && live.open && live.open.length) {
-          feed.innerHTML = '';
-          live.open.slice(0, 20).forEach(function (t) {
-            pushFeed({
-              symbol: t.symbol,
-              decision: t.gate || 'OPEN',
-              ai_reasoning: t.ai_reasoning,
-              ts: t.date
-            });
-          });
-        }
-      }).catch(function () { /* keep placeholder */ });
+      var live = await App.fetchLive('signals_live');
+      var items = (live && live.recent_ai) || [];
+      if (items.length) { feed.innerHTML = ''; items.slice(0, 20).forEach(push); }
+      else if (live && live.open) { feed.innerHTML = ''; live.open.slice(0, 20).forEach(function (t) { push({ symbol: t.symbol, decision: t.gate || 'OPEN', ai_reasoning: t.ai_reasoning, ts: t.date }); }); }
     } catch (e) { /* keep placeholder */ }
-
-    api.connectSSE(function (type, data) {
-      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) {
-        pushFeed({
-          symbol: data.symbol,
-          decision: data.gate || data.component,
-          ai_reasoning: data.message,
-          ts: data.timestamp
-        });
-      }
-      if (data && data.symbol && (data.decision || data.ai_reasoning)) pushFeed(data);
+    App.connectSSE(function (type, data) {
+      if (type === 'log_line' && (data.symbol || data.gate || /SIGNAL|GATE|AI/i.test(data.message || ''))) push({ symbol: data.symbol, decision: data.gate || data.component, ai_reasoning: data.message, ts: data.timestamp });
+      if (data && data.symbol && (data.decision || data.ai_reasoning)) push(data);
     });
-
-    function esc(str) {
-      if (str == null) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
   });
 })();
 </script>

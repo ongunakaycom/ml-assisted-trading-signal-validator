@@ -1,59 +1,60 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="live-api-base" content="https://coinbase-bot.fly.dev">
-<title>ML Signal Validator — Pre-Pump Signal Validation</title>
-<link rel="stylesheet" href="./static/css/style.css?v=4">
+<title>ML Signal Validator — Automated Signal Validation</title>
+<link rel="stylesheet" href="./static/css/style.css?v=5">
 </head>
 <body>
 <div class="landing">
-  <div class="landing-hero">
-    <h1>ML Signal Validator</h1>
-    <p>Pre-pump scanner telemetry for Coinbase USDC pairs. Live REST + SSE API, bearer-auth backend, per-IP rate limiting, brute-force protection, and secret redaction in logs. Built on Cloudflare Pages + D1 with Fly.io backend.</p>
+  <nav class="landing-nav">
+    <div class="auth-brand">
+      <span class="logo">MSV</span>
+      <span>ML Signal Validator</span>
+    </div>
+    <div class="row gap-3">
+      <a href="./login.html" class="btn btn-ghost btn-sm">Log in</a>
+      <a href="./register.html" class="btn btn-sm">Get started</a>
+    </div>
+  </nav>
+
+  <header class="landing-hero">
+    <span class="eyebrow"><span class="dot dot-pulse"></span> Coinbase Spot Engine</span>
+    <h1>Automated Signal Validation.<br><span class="grad">Without the guesswork.</span></h1>
+    <p>Pre-pump scanner telemetry for Coinbase USDC pairs — 5-gate filtering, ML risk scoring, and signed live telemetry in one clean workspace.</p>
     <div class="landing-cta">
-      <a href="./login.html" class="btn">Get started</a>
-      <a href="./register.html" class="btn btn-outline">Create account</a>
+      <a href="./register.html" class="btn btn-lg">Create free account</a>
+      <a href="./login.html" class="btn btn-ghost btn-lg">Log in</a>
     </div>
-  </div>
+  </header>
 
-  <div class="landing-grid">
-    <div class="landing-card">
-      <h3>🔐 Secure Authentication</h3>
-      <ul>
-        <li>Email + password with PBKDF2-SHA256 (100k iterations)</li>
-        <li>Email verification via Gmail API</li>
-        <li>Google OAuth (one-click sign-in)</li>
-        <li>HttpOnly session cookies — no tokens in localStorage</li>
-        <li>HMAC-signed identity forwarded to backend</li>
-      </ul>
-    </div>
-
-    <div class="landing-card">
-      <h3>📡 Live Telemetry</h3>
-      <ul>
-        <li>Real-time signal &amp; AI verdict feed (SSE)</li>
-        <li>Live market tickers (BTC-USDC, ETH-USDC)</li>
-        <li>Realized &amp; unrealized PnL tracking</li>
-        <li>Method performance &amp; win rates</li>
-        <li>Open positions dashboard</li>
-      </ul>
-    </div>
-
-    <div class="landing-card">
-      <h3>🏗️ Architecture</h3>
-      <ul>
-        <li><strong>Frontend:</strong> Vanilla JS + Cloudflare Pages (static)</li>
-        <li><strong>Edge auth:</strong> Cloudflare Pages Functions + D1</li>
-        <li><strong>Backend:</strong> aiohttp on Fly.io (read-only SQLite)</li>
-        <li><strong>BFF proxy:</strong> Session-enforced, HMAC-verified telemetry</li>
-        <li><strong>Scan:</strong> 5-gate pre-pump detector, mega-score, dual thresholds</li>
-      </ul>
-    </div>
-  </div>
+  <section class="landing-features">
+    <article class="feature">
+      <div class="f-ico">🛡</div>
+      <h3>5-Gate Pre-Pump Filter</h3>
+      <p>Liquidity, volume, order-book imbalance, whale accumulation, and AI verdict must all align before a signal is validated.</p>
+    </article>
+    <article class="feature">
+      <div class="f-ico">🧠</div>
+      <h3>ML Risk Scoring</h3>
+      <p>Confidence-weighted take-profit and stop-loss targets, so you see the risk/reward behind every candidate.</p>
+    </article>
+    <article class="feature">
+      <div class="f-ico">📡</div>
+      <h3>Live Signed Telemetry</h3>
+      <p>REST + SSE streamed through an HMAC-verified BFF proxy. HttpOnly sessions, no tokens in the browser.</p>
+    </article>
+  </section>
 </div>
 
-<script src="./static/js/app.js?v=4"></script>
+<script src="./static/js/app.js?v=5"></script>
+<script>
+(function () {
+  'use strict';
+  // Landing is public; authenticated visitors go straight to their workspace.
+  App.checkSession().then(function (u) { if (u) location.replace('./dashboard.html'); });
+})();
+</script>
 </body>
 </html>
