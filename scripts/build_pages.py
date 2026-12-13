@@ -1,6 +1,8 @@
 """Build clean static output directory (_site/) for Cloudflare Pages."""
 from __future__ import annotations
 
+import json
+import re
 import shutil
 from pathlib import Path
 
@@ -24,7 +26,44 @@ ROOT_ASSETS = (
     "_headers",
     "_redirects",
     "robots.txt",
+    "sitemap.xml",
 )
+
+TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
+DESC_RE = re.compile(r'<meta[^>]+name=["\']description["\'][^>]*content=["\']([^"\']*)["\']', re.I)
+OG_TITLE_RE = re.compile(r'<meta[^>]+property=["\']og:title["\'][^>]*content=["\']([^"\']*)["\']', re.I)
+LD_JSON_RE = re.compile(
+    r'<script type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I
+)
+
+
+def _assert_seo() -> None:
+    """Assert every published page carries valid, complete SEO metadata."""
+    for page in HTML_PAGES:
+        out = OUT / page
+        if not out.exists():
+            raise FileNotFoundError(f"Missing published page: {out}")
+        text = out.read_text(encoding="utf-8")
+
+        title_m = TITLE_RE.search(text)
+        assert title_m and title_m.group(1).strip(), f"{page}: missing non-empty <title>"
+
+        desc_m = DESC_RE.search(text)
+        assert desc_m and desc_m.group(1).strip(), f"{page}: missing non-empty <meta name=description>"
+
+        og_m = OG_TITLE_RE.search(text)
+        assert og_m and og_m.group(1).strip(), f"{page}: missing non-empty og:title"
+
+        for block in LD_JSON_RE.findall(text):
+            json.loads(block)  # raises if malformed — malformed JSON-LD must never ship
+
+    for asset in ("robots.txt", "sitemap.xml"):
+        asset_out = OUT / asset
+        assert asset_out.exists(), f"Missing published asset: {asset_out}"
+        assert asset_out.read_text(encoding="utf-8").strip(), f"Empty published asset: {asset_out}"
+
+    sitemap_text = (OUT / "sitemap.xml").read_text(encoding="utf-8")
+    assert "<urlset" in sitemap_text and "</urlset>" in sitemap_text, "sitemap.xml is not valid XML"
 
 # Brand asset that must ship with every build (see Step 1).
 IMAGES_DIR = ROOT / "images"
@@ -72,6 +111,8 @@ def build() -> None:
     logo_out = OUT / "images" / "logo.jpg"
     if not logo_out.exists():
         raise FileNotFoundError(f"Brand logo missing from build output: {logo_out}")
+
+    _assert_seo()
 
     print(f"Built Cloudflare Pages output at {OUT}")
 

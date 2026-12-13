@@ -1,0 +1,4 @@
+# Mark static HTML view shells as non-detectable so GitHub Linguist reports
+# Python / JavaScript (Edge Functions + runtime + build) as this repository's
+# primary engineering languages instead of HTML.
+*.html linguist-detectable=false

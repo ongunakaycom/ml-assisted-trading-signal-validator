@@ -1,7 +1,43 @@
+# Crypto Signals Channel — HTTP headers (Cloudflare Pages)
+# Security headers apply to every route; robots directives are scoped per-route
+# so public pages stay indexable while the workspace/API stay out of indexes.
+
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(), microphone=(), camera=()
-  X-Robots-Tag: noindex, nofollow, noarchive
   Content-Security-Policy: default-src 'self'; base-uri 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'
+
+/
+  X-Robots-Tag: index, follow, max-image-preview:large, max-snippet:-1
+
+/terms
+  X-Robots-Tag: index, follow
+
+/login
+  X-Robots-Tag: noindex, follow
+
+/register
+  X-Robots-Tag: noindex, follow
+
+/dashboard*
+  X-Robots-Tag: noindex, nofollow
+
+/open-trades*
+  X-Robots-Tag: noindex, nofollow
+
+/trades*
+  X-Robots-Tag: noindex, nofollow
+
+/performance*
+  X-Robots-Tag: noindex, nofollow
+
+/symbols*
+  X-Robots-Tag: noindex, nofollow
+
+/blacklist*
+  X-Robots-Tag: noindex, nofollow
+
+/api*
+  X-Robots-Tag: noindex, nofollow
