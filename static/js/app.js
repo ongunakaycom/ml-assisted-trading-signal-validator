@@ -420,6 +420,7 @@
     instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
     youtube: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 12s0-3.5-.45-5.17a3 3 0 0 0-2.11-2.12C18.75 4.25 12 4.25 12 4.25s-6.75 0-8.44.46A3 3 0 0 0 1.45 6.83C1 8.5 1 12 1 12s0 3.5.45 5.17a3 3 0 0 0 2.11 2.12c1.69.46 8.44.46 8.44.46s6.75 0 8.44-.46a3 3 0 0 0 2.11-2.12C23 15.5 23 12 23 12zM9.75 15.5v-7l6 3.5-6 3.5z"/></svg>',
     tradingview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
+    telegram: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.6 18.7 19.9c-.24 1.07-.88 1.33-1.78.83l-4.9-3.62-2.37 2.28c-.26.26-.48.48-.99.48l.35-5.01 9.13-8.25c.4-.35-.09-.55-.61-.2L6.27 13.1l-4.84-1.51c-1.05-.33-1.07-1.05.22-1.55L20.2 3.1c.88-.33 1.65.2 1.37 1.5z"/></svg>',
     terms: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
   };
 
@@ -472,6 +473,7 @@
             '<a class="social-icon" href="https://instagram.com/cryptocurrency_signals_channel" target="_blank" rel="noopener noreferrer" aria-label="Instagram — Crypto Signals Channel" title="Instagram">' + ICO.instagram + '</a>' +
             '<a class="social-icon" href="https://youtube.com/@CryptoSignalsChannel" target="_blank" rel="noopener noreferrer" aria-label="YouTube — Crypto Signals Channel" title="YouTube">' + ICO.youtube + '</a>' +
             '<a class="social-icon" href="https://tradingview.com/u/CryptoSignalsChannel/" target="_blank" rel="noopener noreferrer" aria-label="TradingView — Crypto Signals Channel" title="TradingView">' + ICO.tradingview + '</a>' +
+            '<a class="social-icon" href="https://t.me/BitcoinSignalsChannel" target="_blank" rel="noopener noreferrer" aria-label="Telegram — Bitcoin Signals Channel" title="Telegram">' + ICO.telegram + '</a>' +
           '</div>' +
           '<button class="sidebar-collapse-btn" id="sidebar-collapse">' + ICO.collapse + '<span class="sidebar-foot-text">Collapse</span></button>' +
         '</div>' +
