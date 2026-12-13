@@ -124,7 +124,8 @@
     var o = DATA.overview || {};
     var total = Number(o.total || 0), wins = Number(o.wins || 0), losses = Number(o.losses || 0);
     var winRate = o.win_rate != null ? Number(o.win_rate) : (total ? (wins / total) * 100 : 0);
-    var openCount = o.open_positions != null ? o.open_positions : DATA.open.length;
+    // Use the Open table's own data source so the KPI always matches the table.
+    var openCount = (DATA.open && typeof DATA.open.length === 'number') ? DATA.open.length : (o.open_positions != null ? o.open_positions : 0);
     var unreal = o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl;
     var netPnl = o.total_profit != null ? o.total_profit : (Number(o.avg_profit || 0) * total);
     var kpis = [
@@ -150,16 +151,33 @@
 
   function renderTable() {
     var mount = document.getElementById('positions-table');
+
+    // Compute BOTH filtered result sets up front so both tab counters stay in
+    // sync on every render, regardless of which tab is currently active.
+    var openRows = DATA.open.filter(function (t) {
+      return !view.search || String(t.symbol || '').toUpperCase().indexOf(view.search) >= 0;
+    }).map(function (t) {
+      var entry = Number(t.entry_price || 0), tp = t.tp_price != null ? Number(t.tp_price) : null;
+      var tpPct = tp && entry ? ((tp - entry) / entry) * 100 : null;
+      return { symbol: t.symbol, entry: entry, confidence: t.confidence, tpPct: tpPct, date: t.date || t.added_at || '', ai: t.ai_reasoning || t.reason || '' };
+    });
+
+    var closedRows = DATA.closed.filter(function (t) {
+      if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
+      if (!withinRange(t.date)) return false;
+      var st = String(t.status || '').toUpperCase();
+      if (view.statuses[st] === false) return false;
+      return true;
+    });
+
+    var cntOpen = document.getElementById('cnt-open');
+    var cntClosed = document.getElementById('cnt-closed');
+    if (cntOpen) cntOpen.textContent = openRows.length;
+    if (cntClosed) cntClosed.textContent = closedRows.length;
+
     var rows, columns;
     if (view.tab === 'open') {
-      rows = DATA.open.filter(function (t) {
-        if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
-        return true;
-      }).map(function (t, i) {
-        var entry = Number(t.entry_price || 0), tp = t.tp_price != null ? Number(t.tp_price) : null;
-        var tpPct = tp && entry ? ((tp - entry) / entry) * 100 : null;
-        return { symbol: t.symbol, entry: entry, confidence: t.confidence, tpPct: tpPct, date: t.date || t.added_at || '', ai: t.ai_reasoning || t.reason || '' };
-      });
+      rows = openRows;
       columns = [
         { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
         { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
@@ -168,15 +186,8 @@
         { key: 'tpPct', label: 'Target', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tpPct == null ? '—' : '<span class="text-positive">' + App.fmtSigned(r.tpPct, 2) + '%</span>'; } },
         { key: 'date', label: 'Last Updated', align: 'right', type: 'date', render: function (r) { return App.relTime(r.date); } },
       ];
-      document.getElementById('cnt-open').textContent = rows.length;
     } else {
-      rows = DATA.closed.filter(function (t) {
-        if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
-        if (!withinRange(t.date)) return false;
-        var st = String(t.status || '').toUpperCase();
-        if (view.statuses[st] === false) return false;
-        return true;
-      });
+      rows = closedRows;
       columns = [
         { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
         { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
@@ -186,7 +197,6 @@
         { key: 'method', label: 'Method', render: function (r) { return App.esc(r.method || '—'); } },
         { key: 'date', label: 'Last Updated', align: 'right', type: 'date', render: function (r) { return App.relTime(r.date); } },
       ];
-      document.getElementById('cnt-closed').textContent = rows.length;
     }
     App.buildTable(mount, {
       columns: columns, rows: rows, defaultSort: view.tab === 'open' ? 'confidence' : 'date', defaultDir: 'desc',
