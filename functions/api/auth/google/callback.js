@@ -1,5 +1,5 @@
-import { sha256Hex, randomHex, nowIso } from "../../_lib/crypto.js";
-import { dbGet, dbFirst, dbRun } from "../../_lib/db.js";
+import { sha256Hex, randomHex, nowIso } from "../../../_lib/crypto.js";
+import { dbGet, dbFirst, dbRun } from "../../../_lib/db.js";
 
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // Google sessions last 30 days
