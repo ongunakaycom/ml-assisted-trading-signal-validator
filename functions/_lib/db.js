@@ -15,16 +15,8 @@ export async function dbRun(db, sql, params = []) {
 }
 
 export async function dbTransaction(db, stmts) {
+  // D1 executes a batch atomically; manual BEGIN/COMMIT is not supported.
   // stmts: [{sql, params}]
-  const prep = db.prepare("BEGIN");
-  await prep.run();
-  try {
-    for (const s of stmts) {
-      await db.prepare(s.sql).bind(...(s.params ?? [])).run();
-    }
-    await db.prepare("COMMIT").run();
-  } catch (e) {
-    try { await db.prepare("ROLLBACK").run(); } catch (_) {}
-    throw e;
-  }
+  const prepared = stmts.map((s) => db.prepare(s.sql).bind(...(s.params ?? [])));
+  return await db.batch(prepared);
 }
