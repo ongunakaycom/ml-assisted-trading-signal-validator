@@ -417,6 +417,10 @@
     moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.5L6 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.5-2-1.5c.1-.3.1-.7.1-1z"/></svg>',
     logout: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
+    youtube: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 12s0-3.5-.45-5.17a3 3 0 0 0-2.11-2.12C18.75 4.25 12 4.25 12 4.25s-6.75 0-8.44.46A3 3 0 0 0 1.45 6.83C1 8.5 1 12 1 12s0 3.5.45 5.17a3 3 0 0 0 2.11 2.12c1.69.46 8.44.46 8.44.46s6.75 0 8.44-.46a3 3 0 0 0 2.11-2.12C23 15.5 23 12 23 12zM9.75 15.5v-7l6 3.5-6 3.5z"/></svg>',
+    tradingview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
+    terms: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
   };
 
   var NAV = [
@@ -448,7 +452,7 @@
     '<div class="app" id="app-shell">' +
       '<aside class="sidebar">' +
         '<div class="sidebar-head">' +
-          '<div class="sidebar-brand"><div class="logo">MSV</div><div class="brand-text"><div class="brand-name">Signal Validator</div><div class="brand-tag">Spot Engine</div></div></div>' +
+          '<div class="sidebar-brand"><img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34"><div class="brand-text"><div class="brand-name">Signal Validator</div><div class="brand-tag">Spot Engine</div></div></div>' +
         '</div>' +
         '<div class="ws-dropdown" title="Workspace">' +
           '<div class="ws-avatar">AI</div>' +
@@ -461,7 +465,13 @@
         '<div class="sidebar-foot">' +
           '<div class="sidebar-foot-links">' +
             '<button class="sidebar-foot-link" id="nav-settings"><span>' + ICO.settings + '</span><span class="sidebar-foot-text">Settings</span></button>' +
+            '<a class="sidebar-foot-link" href="/terms" target="_blank" rel="noopener noreferrer"><span>' + ICO.terms + '</span><span class="sidebar-foot-text">Terms &amp; Risk</span></a>' +
             '<button class="sidebar-foot-link" id="nav-logout"><span>' + ICO.logout + '</span><span class="sidebar-foot-text">Log out</span></button>' +
+          '</div>' +
+          '<div class="sidebar-social">' +
+            '<a class="social-icon" href="https://instagram.com/cryptocurrency_signals_channel" target="_blank" rel="noopener noreferrer" aria-label="Instagram — Crypto Signals Channel" title="Instagram">' + ICO.instagram + '</a>' +
+            '<a class="social-icon" href="https://youtube.com/@CryptoSignalsChannel" target="_blank" rel="noopener noreferrer" aria-label="YouTube — Crypto Signals Channel" title="YouTube">' + ICO.youtube + '</a>' +
+            '<a class="social-icon" href="https://tradingview.com/u/CryptoSignalsChannel/" target="_blank" rel="noopener noreferrer" aria-label="TradingView — Crypto Signals Channel" title="TradingView">' + ICO.tradingview + '</a>' +
           '</div>' +
           '<button class="sidebar-collapse-btn" id="sidebar-collapse">' + ICO.collapse + '<span class="sidebar-foot-text">Collapse</span></button>' +
         '</div>' +

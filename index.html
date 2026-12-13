@@ -3,19 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ML Signal Validator — Automated Signal Validation</title>
-<link rel="stylesheet" href="./static/css/style.css?v=5">
+<title>Crypto Signals Channel — Automated Signal Validation</title>
+<meta name="description" content="Pre-pump scanner telemetry for Coinbase USDC pairs — 5-gate filtering, ML risk scoring, and signed live telemetry in one clean workspace.">
+<link rel="icon" type="image/jpeg" href="/images/logo.jpg">
+<link rel="apple-touch-icon" href="/images/logo.jpg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Crypto Signals Channel">
+<meta property="og:title" content="Crypto Signals Channel — Automated Signal Validation">
+<meta property="og:description" content="Find every trade setup instantly. 5-gate pre-pump filtering, ML risk scoring, and live signed telemetry.">
+<meta property="og:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+<link rel="stylesheet" href="./static/css/style.css?v=6">
 </head>
 <body>
 <div class="landing">
   <nav class="landing-nav">
-    <div class="auth-brand">
-      <span class="logo">MSV</span>
-      <span>ML Signal Validator</span>
-    </div>
+    <a class="auth-brand" href="/"><img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34"><span>Crypto Signals Channel</span></a>
     <div class="row gap-3">
-      <a href="./login.html" class="btn btn-ghost btn-sm">Log in</a>
-      <a href="./register.html" class="btn btn-sm">Get started</a>
+      <a href="/login" class="btn btn-ghost btn-sm">Log in</a>
+      <a href="/register" class="btn btn-sm">Get started</a>
     </div>
   </nav>
 
@@ -24,10 +31,141 @@
     <h1>Automated Signal Validation.<br><span class="grad">Without the guesswork.</span></h1>
     <p>Pre-pump scanner telemetry for Coinbase USDC pairs — 5-gate filtering, ML risk scoring, and signed live telemetry in one clean workspace.</p>
     <div class="landing-cta">
-      <a href="./register.html" class="btn btn-lg">Create free account</a>
-      <a href="./login.html" class="btn btn-ghost btn-lg">Log in</a>
+      <a href="/register" class="btn btn-lg">Create free account</a>
+      <a href="/login" class="btn btn-ghost btn-lg">Log in</a>
     </div>
   </header>
+
+  <!-- Official welcome hub banner -->
+  <section class="hub-banner" aria-label="Official community hub">
+    <h2>🚀 Welcome to Crypto Signals Channel 🚀</h2>
+    <p>Your hub for all official updates — stay connected and never miss a signal!</p>
+  </section>
+
+  <!-- FIND YOUR TRADE SETUP -->
+  <section class="setup-section" id="setup" aria-labelledby="setup-title">
+    <div class="setup-head">
+      <span class="eyebrow">🔍 Alpha Engine</span>
+      <h2 id="setup-title">🔍 FIND YOUR TRADE SETUP</h2>
+      <p>Type any ticker and pull up the full technical breakdown — instantly.</p>
+    </div>
+
+    <div class="setup-grid">
+      <div class="setup-copy">
+        <p class="lead">Find every trade setup instantly — just type the ticker into the search filter and pull up the full technical breakdown.</p>
+        <p>Already profiting from our free signals? That's just the beginning.</p>
+        <p class="benefit">For the full front-running edge — live whale alerts, institutional sweep detection, and real-time entry pings — join the engine directly. That's where the real alpha lives.</p>
+        <p class="text-muted" style="font-size: var(--fs-xs); margin-top: 18px;">Preview shows sample setups. Live, validated signals are available inside the workspace.</p>
+      </div>
+
+      <div class="setup-search-card">
+        <div class="setup-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="setup-search-input" type="text" placeholder="Search ticker, e.g. BTC, ETH, SOL…" aria-label="Search ticker" autocomplete="off">
+        </div>
+        <div class="setup-results" id="setup-results" role="list">
+          <div class="setup-row" data-sym="BTC USDC BITCOIN" role="listitem">
+            <span class="coin" style="background:#f59e0b;">BTC</span>
+            <span class="sr-main"><span class="sr-sym">BTC / USDC</span><span class="sr-sub">Long · Confidence 92%</span></span>
+            <span class="sr-badge text-positive">+2.60%</span>
+          </div>
+          <div class="setup-row" data-sym="ETH USDC ETHEREUM" role="listitem">
+            <span class="coin" style="background:#627eea;">ETH</span>
+            <span class="sr-main"><span class="sr-sym">ETH / USDC</span><span class="sr-sub">Long · Confidence 88%</span></span>
+            <span class="sr-badge text-positive">+1.85%</span>
+          </div>
+          <div class="setup-row" data-sym="SOL USDC SOLANA" role="listitem">
+            <span class="coin" style="background:#0ea5e9;">SOL</span>
+            <span class="sr-main"><span class="sr-sym">SOL / USDC</span><span class="sr-sub">Long · Confidence 84%</span></span>
+            <span class="sr-badge text-positive">+3.10%</span>
+          </div>
+          <div class="setup-row" data-sym="LINK USDC CHAINLINK" role="listitem">
+            <span class="coin" style="background:#2563eb;">LINK</span>
+            <span class="sr-main"><span class="sr-sym">LINK / USDC</span><span class="sr-sub">Long · Confidence 81%</span></span>
+            <span class="sr-badge text-positive">+2.35%</span>
+          </div>
+          <div class="setup-row" data-sym="AVAX USDC AVALANCHE" role="listitem">
+            <span class="coin" style="background:#e84142;">AVAX</span>
+            <span class="sr-main"><span class="sr-sym">AVAX / USDC</span><span class="sr-sub">Long · Confidence 79%</span></span>
+            <span class="sr-badge text-positive">+3.85%</span>
+          </div>
+          <div class="setup-row" data-sym="DOGE USDC DOGECOIN" role="listitem">
+            <span class="coin" style="background:#c2a633;">DOGE</span>
+            <span class="sr-main"><span class="sr-sym">DOGE / USDC</span><span class="sr-sub">Long · Confidence 76%</span></span>
+            <span class="sr-badge text-positive">+4.20%</span>
+          </div>
+          <div class="setup-row" data-sym="XRP USDC RIPPLE" role="listitem">
+            <span class="coin" style="background:#23292f;">XRP</span>
+            <span class="sr-main"><span class="sr-sym">XRP / USDC</span><span class="sr-sub">Long · Confidence 74%</span></span>
+            <span class="sr-badge text-positive">+2.10%</span>
+          </div>
+          <div class="setup-row" data-sym="ADA USDC CARDANO" role="listitem">
+            <span class="coin" style="background:#0033ad;">ADA</span>
+            <span class="sr-main"><span class="sr-sym">ADA / USDC</span><span class="sr-sub">Long · Confidence 72%</span></span>
+            <span class="sr-badge text-positive">+2.90%</span>
+          </div>
+          <div class="setup-empty" id="setup-empty" style="display:none;">No setups match that ticker in the preview.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pillar-strip">
+      <div class="pillar">
+        <div class="p-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></div>
+        <h4>One-time setup.</h4>
+        <p>Plug in once and the engine runs for you.</p>
+      </div>
+      <div class="pillar">
+        <div class="p-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+        <h4>Zero noise.</h4>
+        <p>Only validated setups — filtered and scored.</p>
+      </div>
+      <div class="pillar">
+        <div class="p-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v5h-5"/></svg></div>
+        <h4>Maximum returns.</h4>
+        <p>Front-run first, exit with discipline.</p>
+      </div>
+    </div>
+
+    <div class="conv-cta">
+      <h3>Ready to stop watching and start stacking?</h3>
+      <p>Message us to lock in your spot or subscribe now and get plugged in within minutes. Trade smart. Front-run first. Win consistently.</p>
+      <div class="landing-cta">
+        <a href="/register" class="btn btn-lg">Create free account</a>
+        <a href="/login" class="btn btn-ghost btn-lg">Log in</a>
+        <a href="https://t.me/" class="btn btn-ghost btn-lg" data-official>Message us</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Official Channels -->
+  <section class="channels-section" id="channels" aria-labelledby="channels-title">
+    <div class="channels-head">
+      <span class="eyebrow">Official Channels</span>
+      <h2 id="channels-title">Follow the source</h2>
+      <p>All official updates land here first — follow every channel.</p>
+    </div>
+    <div class="channels-grid">
+      <article class="channel-card">
+        <div class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></div>
+        <h3>Instagram</h3>
+        <p>Daily setups, chart breakdowns, and behind-the-scenes alpha.</p>
+        <a class="ch-link" href="https://instagram.com/cryptocurrency_signals_channel" target="_blank" rel="noopener noreferrer">Follow on Instagram →</a>
+      </article>
+      <article class="channel-card">
+        <div class="ch-ico"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 12s0-3.5-.45-5.17a3 3 0 0 0-2.11-2.12C18.75 4.25 12 4.25 12 4.25s-6.75 0-8.44.46A3 3 0 0 0 1.45 6.83C1 8.5 1 12 1 12s0 3.5.45 5.17a3 3 0 0 0 2.11 2.12c1.69.46 8.44.46 8.44.46s6.75 0 8.44-.46a3 3 0 0 0 2.11-2.12C23 15.5 23 12 23 12zM9.75 15.5v-7l6 3.5-6 3.5z"/></svg></div>
+        <h3>YouTube</h3>
+        <p>Full walkthroughs, strategy deep-dives, and live recaps.</p>
+        <a class="ch-link" href="https://youtube.com/@CryptoSignalsChannel" target="_blank" rel="noopener noreferrer">Watch on YouTube →</a>
+      </article>
+      <article class="channel-card">
+        <div class="ch-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg></div>
+        <h3>TradingView</h3>
+        <p>Follow our published ideas and inspect every chart live.</p>
+        <a class="ch-link" href="https://tradingview.com/u/CryptoSignalsChannel/" target="_blank" rel="noopener noreferrer">View on TradingView →</a>
+      </article>
+    </div>
+  </section>
 
   <section class="landing-features">
     <article class="feature">
@@ -46,14 +184,50 @@
       <p>REST + SSE streamed through an HMAC-verified BFF proxy. HttpOnly sessions, no tokens in the browser.</p>
     </article>
   </section>
+
+  <footer class="site-footer">
+    <a class="footer-brand" href="/"><img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34"><span>Crypto Signals Channel</span></a>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="/login">Log in</a>
+      <a href="/register">Create account</a>
+      <a href="/terms">Terms &amp; Risk Disclosure</a>
+    </nav>
+    <div class="footer-social social-row">
+      <a class="social-icon" href="https://instagram.com/cryptocurrency_signals_channel" target="_blank" rel="noopener noreferrer" aria-label="Instagram — Crypto Signals Channel" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>
+      <a class="social-icon" href="https://youtube.com/@CryptoSignalsChannel" target="_blank" rel="noopener noreferrer" aria-label="YouTube — Crypto Signals Channel" title="YouTube"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23 12s0-3.5-.45-5.17a3 3 0 0 0-2.11-2.12C18.75 4.25 12 4.25 12 4.25s-6.75 0-8.44.46A3 3 0 0 0 1.45 6.83C1 8.5 1 12 1 12s0 3.5.45 5.17a3 3 0 0 0 2.11 2.12c1.69.46 8.44.46 8.44.46s6.75 0 8.44-.46a3 3 0 0 0 2.11-2.12C23 15.5 23 12 23 12zM9.75 15.5v-7l6 3.5-6 3.5z"/></svg></a>
+      <a class="social-icon" href="https://tradingview.com/u/CryptoSignalsChannel/" target="_blank" rel="noopener noreferrer" aria-label="TradingView — Crypto Signals Channel" title="TradingView"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg></a>
+    </div>
+  </footer>
+  <p class="footer-bottom">© <span id="yr">2026</span> Crypto Signals Channel. Trading involves substantial risk of loss. Nothing here is financial advice. See <a href="/terms">Terms &amp; Risk Disclosure</a>.</p>
 </div>
 
-<script src="./static/js/app.js?v=5"></script>
+<script src="./static/js/app.js?v=6"></script>
 <script>
 (function () {
   'use strict';
+  document.getElementById('yr').textContent = new Date().getFullYear();
+
+  // Interactive ticker search preview (sample data only).
+  var input = document.getElementById('setup-search-input');
+  var results = document.getElementById('setup-results');
+  var empty = document.getElementById('setup-empty');
+  if (input && results) {
+    var rows = Array.prototype.slice.call(results.querySelectorAll('.setup-row'));
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toUpperCase();
+      var shown = 0;
+      rows.forEach(function (row) {
+        var hay = (row.getAttribute('data-sym') || '').toUpperCase();
+        var match = !q || hay.indexOf(q) >= 0;
+        row.style.display = match ? '' : 'none';
+        if (match) shown++;
+      });
+      if (empty) empty.style.display = shown ? 'none' : 'block';
+    });
+  }
+
   // Landing is public; authenticated visitors go straight to their workspace.
-  App.checkSession().then(function (u) { if (u) location.replace('./dashboard.html'); });
+  App.checkSession().then(function (u) { if (u) location.replace('/dashboard'); });
 })();
 </script>
 </body>

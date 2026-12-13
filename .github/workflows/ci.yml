@@ -33,6 +33,19 @@ jobs:
             echo "$disallowed"
             exit 1
           fi
+      - name: Assert brand logo is published
+        run: |
+          if [ ! -f _site/images/logo.jpg ]; then
+            echo "::error::_site/images/logo.jpg is missing from the build output"
+            exit 1
+          fi
+          echo "Brand logo present: $(ls -l _site/images/logo.jpg)"
+      - name: Assert Terms page is published
+        run: |
+          if [ ! -f _site/terms.html ]; then
+            echo "::error::_site/terms.html is missing from the build output"
+            exit 1
+          fi
 
   deploy-cloudflare:
     needs: validate
