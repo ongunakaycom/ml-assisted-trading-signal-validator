@@ -25,7 +25,6 @@
             <select id="filter-status" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onchange="applyFilters()">
                 <option value="">All Statuses</option>
                 <option value="TP_HIT">TP_HIT (Win)</option>
-                <option value="MANUAL_CANCEL">MANUAL_CANCEL</option>
                 <option value="SL_HIT">SL_HIT (Loss)</option>
                 <option value="win">Win</option>
                 <option value="loss">Loss</option>
@@ -52,10 +51,11 @@
                 <tr class="border-b border-gray-200 bg-gray-50">
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500">Date</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500">Symbol</th>
-                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Method</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500">Gate</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500">Status</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Entry</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">P/L %</th>
+                    <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-right">Time to Target</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Confidence</th>
                     <th class="px-6 py-3 text-sm font-semibold text-gray-500 text-center">Imbalance</th>
                 </tr>
@@ -69,11 +69,12 @@
                     <td class="px-6 py-4 text-gray-600"><span class="badge bg-gray-100 text-gray-800">{{ t.status or t.outcome or '—' }}</span></td>
                     <td class="px-6 py-4 text-right font-mono text-gray-700">{{ '%.4f'|format(t.entry_price) if t.entry_price else '—' }}</td>
                     <td class="px-6 py-4 text-right font-mono {% if t.profit_pct >= 0 %}text-green-600{% else %}text-red-600{% endif %}">{{ '%.2f'|format(t.profit_pct) if t.profit_pct is not none else '—' }}%</td>
+                    <td class="px-6 py-4 text-right text-gray-600" title="Signal to target{% if t.gate_score is not none %} · Gate score {{ t.gate_score }}{% endif %}{% if t.session %} · {{ t.session }} session{% endif %}">{{ t.duration or (('%0.1f'|format(t.duration_hours) ~ 'h') if t.duration_hours else '—') }}</td>
                     <td class="px-6 py-4 text-center text-gray-700 font-semibold">{{ t.confidence or '—' }}%</td>
                     <td class="px-6 py-4 text-center font-mono text-amber-600">{{ '%.2f'|format(t.imbalance_pct) if t.imbalance_pct is not none else '—' }}%</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" class="px-6 py-8 text-center text-gray-500">No trades found</td></tr>
+                <tr><td colspan="9" class="px-6 py-8 text-center text-gray-500">No trades found</td></tr>
                 {% endfor %}
             </tbody>
         </table>

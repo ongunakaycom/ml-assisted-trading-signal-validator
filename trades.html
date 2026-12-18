@@ -24,7 +24,7 @@
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=7"></script>
+<script src="./static/js/app.js?v=8"></script>
 <script>
 (function () {
   'use strict';
@@ -37,7 +37,7 @@
         '<div class="table-toolbar" style="padding:16px 16px 0;">' +
           '<div class="search"><span class="search-ico">' + App.icons.search + '</span><input class="input" id="f-sym" placeholder="Search symbol…"></div>' +
           '<select class="input" id="f-status" style="max-width:170px;"><option value="">All statuses</option><option value="TP_HIT">TP Hit (Win)</option><option value="SL_HIT">SL Hit (Loss)</option></select>' +
-          '<select class="input" id="f-method" style="max-width:180px;"><option value="">All methods</option></select>' +
+          '<select class="input" id="f-method" style="max-width:230px;"><option value="">All gates</option></select>' +
         '</div>' +
         '<div id="trades-table"></div>' +
       '</div>';
@@ -68,11 +68,30 @@
               return '<span title="' + App.esc(tip) + '">' + App.fmtDate(r.opened_at) + '</span>';
             } },
           { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
-          { key: 'method', label: 'Method', render: function (r) { return App.esc(r.method || '—'); } },
+          { key: 'method', label: 'Gate', render: function (r) {
+              var tip = [];
+              if (r.session) tip.push('Session: ' + r.session);
+              if (r.gate_score != null) tip.push('Score: ' + r.gate_score + '/' + (r.gate_score_max || 100));
+              if (r.whale_methods_passed != null) tip.push('Whale methods: ' + r.whale_methods_passed + '/' + (r.whale_methods_total || 13));
+              if (r.pre_pump != null) tip.push('Pre-Pump: ' + (r.pre_pump ? 'YES' : 'NO'));
+              if (r.breakout != null) tip.push('Breakout: ' + (r.breakout ? 'YES' : 'NO'));
+              if (r.risk_level) tip.push('Risk: ' + r.risk_level);
+              return '<span' + (tip.length ? ' title="' + App.esc(tip.join(' · ')) + '"' : '') + '>' + App.esc(r.method || '—') + '</span>';
+            } },
           { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
           { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
           { key: 'tp1_price', label: 'TP', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.tp1_price); } },
           { key: 'profit_pct', label: 'P/L %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
+          { key: 'duration_hours', label: 'Time to Target', align: 'right', type: 'num', tnum: true, render: function (r) {
+              var h = Number(r.duration_hours);
+              if (isFinite(h) && h > 0) {
+                var m = Math.round(h * 60), d = Math.floor(m / 1440); m %= 1440;
+                var hh = Math.floor(m / 60), mm = m % 60;
+                var txt = d > 0 ? (d + 'd ' + hh + 'h') : (hh > 0 ? (mm ? hh + 'h ' + mm + 'm' : hh + 'h') : mm + 'm');
+                return '<span title="' + App.esc('Signal to target: ' + (r.duration || txt)) + '">' + App.esc(txt) + '</span>';
+              }
+              return App.esc(r.duration || '—');
+            } },
           { key: 'confidence', label: 'AI Conf.', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
           { key: 'outcome', label: 'Outcome', render: function (r) { return App.badgeOutcome(r.outcome); } },
         ],
@@ -82,7 +101,7 @@
     }
     ['f-sym', 'f-status', 'f-method'].forEach(function (id) { var el = document.getElementById(id); el.addEventListener('input', apply); el.addEventListener('change', apply); });
     document.getElementById('export-btn').addEventListener('click', function () {
-      var cols = ['opened_at', 'closed_at', 'symbol', 'method', 'status', 'entry_price', 'tp1_price', 'exit_price', 'profit_pct', 'confidence', 'duration', 'outcome'];
+      var cols = ['opened_at', 'closed_at', 'symbol', 'method', 'session', 'gate_score', 'status', 'entry_price', 'tp1_price', 'exit_price', 'profit_pct', 'duration', 'duration_hours', 'confidence', 'outcome'];
       var csv = cols.join(',') + '\n' + all.map(function (r) { return cols.map(function (c) { return '"' + String(r[c] == null ? '' : r[c]).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'trades.csv'; a.click();
     });

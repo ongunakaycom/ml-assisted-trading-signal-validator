@@ -121,9 +121,9 @@ def trades():
 
     sql = '''
         SELECT id, date, symbol, base_symbol, method, status, direction, entry_price,
-               tp1_price, stop_loss_price, profit_pct, duration, outcome, confidence,
-               imbalance_pct, ai_reasoning
-        FROM trades WHERE 1=1
+               tp1_price, stop_loss_price, profit_pct, duration, duration_hours, outcome,
+               confidence, imbalance_pct, session, gate_score, ai_reasoning
+        FROM trades WHERE outcome IN ('win', 'loss')
     '''
     params = []
     if symbol_filter:
@@ -138,7 +138,7 @@ def trades():
     sql += ' ORDER BY date DESC'
 
     rows = query(sql, tuple(params))
-    methods = [r['method'] for r in query('SELECT DISTINCT method FROM trades ORDER BY method') if r.get('method')]
+    methods = [r['method'] for r in query("SELECT DISTINCT method FROM trades WHERE outcome IN ('win', 'loss') ORDER BY method") if r.get('method')]
     return render_template('trades.html', trades=rows, methods=methods,
                            symbol_filter=symbol_filter, method_filter=method_filter,
                            outcome_filter=outcome_filter)

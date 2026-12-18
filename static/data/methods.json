@@ -1,19 +1,27 @@
 [
   {
     "method": "Whale",
-    "count": 247,
-    "win_rate": 99.6,
-    "avg_profit": 3.69,
-    "total_profit": 910.44,
-    "avg_duration_hours": 102.0
+    "count": 221,
+    "win_rate": 99.5,
+    "avg_profit": 3.64,
+    "total_profit": 804.46,
+    "avg_duration_hours": 108.28
   },
   {
     "method": "Breakout",
-    "count": 31,
+    "count": 30,
     "win_rate": 100.0,
-    "avg_profit": 3.68,
-    "total_profit": 114.22,
-    "avg_duration_hours": 167.45
+    "avg_profit": 3.67,
+    "total_profit": 110.13,
+    "avg_duration_hours": 172.16
+  },
+  {
+    "method": "GATE_1_WIND_HUNTER",
+    "count": 19,
+    "win_rate": 100.0,
+    "avg_profit": 4.09,
+    "total_profit": 77.64,
+    "avg_duration_hours": 39.54
   },
   {
     "method": "Unknown",
@@ -22,6 +30,14 @@
     "avg_profit": 2.0,
     "total_profit": 24.03,
     "avg_duration_hours": 17.93
+  },
+  {
+    "method": "GATE_3A_WHALE_HUNTER_TREND",
+    "count": 9,
+    "win_rate": 100.0,
+    "avg_profit": 4.05,
+    "total_profit": 36.43,
+    "avg_duration_hours": 59.88
   },
   {
     "method": "Standard",
@@ -37,7 +53,7 @@
     "win_rate": 66.7,
     "avg_profit": 1.83,
     "total_profit": 5.5,
-    "avg_duration_hours": null
+    "avg_duration_hours": 20.88
   },
   {
     "method": "GATE_5_INSTITUTIONAL_ORDER_FLOW",
@@ -46,13 +62,5 @@
     "avg_profit": 6.02,
     "total_profit": 6.02,
     "avg_duration_hours": 6.92
-  },
-  {
-    "method": "GATE_1_WIND_HUNTER",
-    "count": 1,
-    "win_rate": 100.0,
-    "avg_profit": 4.0,
-    "total_profit": 4.0,
-    "avg_duration_hours": null
   }
 ]

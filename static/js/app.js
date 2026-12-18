@@ -272,6 +272,13 @@
       stop_loss_price: t.stop_loss_price, sl_price: t.sl_price, profit_pct: t.profit_pct,
       exit_price: t.exit_price, duration: t.duration || '', duration_hours: t.duration_hours,
       confidence: t.confidence, imbalance_pct: t.imbalance_pct,
+      session: t.session, gate_score: t.gate_score, gate_score_max: t.gate_score_max,
+      pre_pump: t.pre_pump, breakout: t.breakout,
+      whale_methods_passed: t.whale_methods_passed, whale_methods_total: t.whale_methods_total,
+      order_flow_imbalance_score: t.order_flow_imbalance_score, volume_24h: t.volume_24h,
+      change_24h_pct: t.change_24h_pct, risk_level: t.risk_level, target_pct: t.target_pct,
+      rr_ratio: t.rr_ratio, ai_status: t.ai_status,
+      signal_message_id: t.signal_message_id, signal_utc: t.signal_utc,
       ai_reasoning: t.ai_reasoning, volume: t.volume != null ? t.volume : t.quote_volume,
       raw: t,
     };
