@@ -1,0 +1,4 @@
+# Runtime dependencies of the legacy Flask BFF (app.py).
+# Pinned so Dependabot can track and bump them; stdlib-only scripts need nothing.
+Flask==3.1.3
+requests==2.34.2

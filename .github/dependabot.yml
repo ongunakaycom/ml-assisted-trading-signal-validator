@@ -2,6 +2,14 @@ version: 2
 # Free Dependabot version updates for a public repository.
 # No paid/AI features. Adjust the schedule or ecosystems as the project grows.
 updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
