@@ -17,11 +17,11 @@
   },
   {
     "method": "Unknown",
-    "count": 10,
-    "win_rate": 90.0,
-    "avg_profit": 3.3,
-    "total_profit": 32.97,
-    "avg_duration_hours": 19.29
+    "count": 12,
+    "win_rate": 75.0,
+    "avg_profit": 2.0,
+    "total_profit": 24.03,
+    "avg_duration_hours": 17.93
   },
   {
     "method": "Standard",
@@ -38,6 +38,14 @@
     "avg_profit": 1.83,
     "total_profit": 5.5,
     "avg_duration_hours": null
+  },
+  {
+    "method": "GATE_5_INSTITUTIONAL_ORDER_FLOW",
+    "count": 1,
+    "win_rate": 100.0,
+    "avg_profit": 6.02,
+    "total_profit": 6.02,
+    "avg_duration_hours": 6.92
   },
   {
     "method": "GATE_1_WIND_HUNTER",

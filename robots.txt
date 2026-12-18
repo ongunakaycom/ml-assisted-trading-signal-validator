@@ -10,7 +10,6 @@ Disallow: /open-trades
 Disallow: /trades
 Disallow: /performance
 Disallow: /symbols
-Disallow: /blacklist
 Disallow: /login
 Disallow: /register
 Sitemap: https://msv-signal-validator.pages.dev/sitemap.xml

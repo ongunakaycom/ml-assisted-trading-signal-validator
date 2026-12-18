@@ -38,9 +38,6 @@ export('open_trades', 'open_trades.json', order_by='date DESC')
 # Active signals
 export('active_signals', 'active_signals.json', order_by='added_at DESC')
 
-# Blacklist
-export('blacklist', 'blacklist.json', order_by='symbol')
-
 # Whitelist
 export('whitelist', 'whitelist.json', order_by='symbol')
 

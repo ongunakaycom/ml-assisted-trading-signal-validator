@@ -90,7 +90,6 @@ def dashboard():
 
     open_trades = query('SELECT * FROM open_trades ORDER BY date DESC')
     active_signals = query('SELECT * FROM active_signals ORDER BY added_at DESC')
-    blacklist_count = one('SELECT COUNT(*) as n FROM blacklist')['n'] if one('SELECT COUNT(*) as n FROM blacklist') else 0
 
     # last 5 realized trades
     recent = query('''
@@ -103,13 +102,14 @@ def dashboard():
         SELECT method,
                COUNT(*) as count,
                ROUND(SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) as win_rate,
-               ROUND(AVG(profit_pct), 2) as avg_profit
+               ROUND(AVG(profit_pct), 2) as avg_profit,
+               ROUND(SUM(profit_pct), 2) as total_profit
         FROM trades WHERE outcome IN ('win', 'loss') GROUP BY method ORDER BY count DESC
     ''')
 
     return render_template('dashboard.html',
                            overall=overall, open_trades=open_trades,
-                           active_signals=active_signals, blacklist_count=blacklist_count,
+                           active_signals=active_signals,
                            recent=recent, methods=methods)
 
 
@@ -191,8 +191,9 @@ def symbols():
 
 @app.route('/blacklist')
 def blacklist():
-    rows = query('SELECT * FROM blacklist ORDER BY symbol')
-    return render_template('blacklist.html', rows=rows)
+    # Blacklist UI removed: veto/cancel data stays in the DB only, never shown on the site.
+    from flask import redirect
+    return redirect('/trades', code=301)
 
 
 if __name__ == '__main__':

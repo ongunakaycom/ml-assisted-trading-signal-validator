@@ -1,2 +1,4 @@
 /signals       /open-trades  301
 /signals.html  /open-trades  301
+/blacklist       /trades  301
+/blacklist.html  /trades  301

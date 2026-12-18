@@ -36,11 +36,6 @@
         <p id="kpi-signals-cycle" class="text-3xl font-bold mt-1 text-amber-600">—</p>
         <p class="text-xs text-gray-400 mt-2">Frequency rate</p>
     </div>
-    <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-        <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Manual Cancels</p>
-        <p id="kpi-cancel" class="text-3xl font-bold mt-1 text-red-600">{{ blacklist_count }}</p>
-        <p id="kpi-cancel-pnl" class="text-xs text-gray-400 mt-2">Avg PnL: —</p>
-    </div>
 </div>
 
 <!-- Recent trades -->
@@ -130,10 +125,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById('kpi-open').innerText = overview.open_positions || 0;
             document.getElementById('kpi-unrealized').innerText = `Unrealized PnL: ${overview.open_unrealized_pnl || 0}%`;
             document.getElementById('kpi-signals-cycle').innerText = overview.signals_per_cycle ?? '—';
-            if (overview.manual_cancel) {
-                document.getElementById('kpi-cancel').innerText = overview.manual_cancel.count;
-                document.getElementById('kpi-cancel-pnl').innerText = `Avg PnL: ${overview.manual_cancel.avg_pnl}%`;
-            }
         }
 
         if (health) {

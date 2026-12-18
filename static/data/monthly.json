@@ -1,15 +1,15 @@
 [
   {
     "month": "2026-12",
-    "count": 1,
+    "count": 2,
     "win_rate": 100.0,
-    "total_profit": 4.0
+    "total_profit": 10.02
   },
   {
     "month": "2026-11",
-    "count": 3,
-    "win_rate": 66.7,
-    "total_profit": 5.5
+    "count": 5,
+    "win_rate": 40.0,
+    "total_profit": -3.44
   },
   {
     "month": "2026-10",

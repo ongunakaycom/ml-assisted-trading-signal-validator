@@ -419,7 +419,6 @@
     trades: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>',
     perf: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
     symbols: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h4M9.5 13.5h4" stroke-linecap="round"/></svg>',
-    blacklist: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M6 6l12 12" stroke-linecap="round"/></svg>',
     bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
     chevron: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
@@ -441,7 +440,6 @@
     { key: 'trades', label: 'Trade History', href: 'trades.html', icon: ICO.trades },
     { key: 'perf', label: 'Performance', href: 'performance.html', icon: ICO.perf },
     { key: 'symbols', label: 'Symbols', href: 'symbols.html', icon: ICO.symbols },
-    { key: 'blacklist', label: 'Blacklist', href: 'blacklist.html', icon: ICO.blacklist },
   ];
   function navMeta(key) { for (var i = 0; i < NAV.length; i++) if (NAV[i].key === key) return NAV[i]; return NAV[0]; }
 

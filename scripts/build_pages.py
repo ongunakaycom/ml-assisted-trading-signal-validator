@@ -18,7 +18,6 @@ HTML_PAGES = (
     "open-trades.html",
     "performance.html",
     "symbols.html",
-    "blacklist.html",
     "terms.html",
 )
 

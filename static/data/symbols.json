@@ -31,13 +31,23 @@
   },
   {
     "symbol": "NEAR",
+    "total": 8,
+    "wins": 6,
+    "losses": 2,
+    "win_rate": 75.0,
+    "avg_profit": 1.9,
+    "total_profit": 15.2,
+    "last_trade": "2026-12-01 02:48:02"
+  },
+  {
+    "symbol": "VVV",
     "total": 7,
     "wins": 6,
     "losses": 1,
     "win_rate": 85.7,
-    "avg_profit": 2.81,
-    "total_profit": 19.64,
-    "last_trade": "2026-12-01 02:48:02"
+    "avg_profit": 3.1,
+    "total_profit": 21.72,
+    "last_trade": "2026-12-18 09:31:59"
   },
   {
     "symbol": "PUMP",
@@ -78,16 +88,6 @@
     "avg_profit": 3.88,
     "total_profit": 19.42,
     "last_trade": "2026-08-27 23:16:58"
-  },
-  {
-    "symbol": "VVV",
-    "total": 5,
-    "wins": 5,
-    "losses": 0,
-    "win_rate": 100.0,
-    "avg_profit": 4.04,
-    "total_profit": 20.2,
-    "last_trade": "2026-11-25 18:20:12"
   },
   {
     "symbol": "PENDLE",

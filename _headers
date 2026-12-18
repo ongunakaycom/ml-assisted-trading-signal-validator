@@ -36,8 +36,5 @@
 /symbols*
   X-Robots-Tag: noindex, nofollow
 
-/blacklist*
-  X-Robots-Tag: noindex, nofollow
-
 /api*
   X-Robots-Tag: noindex, nofollow

@@ -24,7 +24,6 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 | [Open Trades](open-trades.html) | Currently open positions (unrealized PnL, holding age, `imbalance_pct`, `confidence`, `ai_reasoning`) |
 | [Performance](performance.html) | Win rate & profit by method and by month |
 | [Symbols](symbols.html) | Performance aggregated by base symbol |
-| [Blacklist](blacklist.html) | Blocked trading symbols |
 
 ---
 
@@ -54,7 +53,7 @@ Streaming telemetry (`/api/stream`) is retired platform-wide; the proxy returns 
 
 - `overall.json`, `methods.json`, `monthly.json`, `symbols.json`, `counts.json`
 - `trades.json`, `trades_realized.json`, `open_trades.json`, `active_signals.json`
-- `blacklist.json`, `whitelist.json`, `funnel.json`
+- `whitelist.json`, `funnel.json`
 
 Run before committing if you want to refresh the offline fallback:
 
