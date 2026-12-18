@@ -46,16 +46,28 @@
     if (n >= 1) return '$' + n.toFixed(3);
     return '$' + n.toPrecision(4);
   }
+  function parseUtcDate(s) {
+    if (isNil(s)) return null;
+    var str = String(s).trim();
+    if (!str) return null;
+    var iso = str.replace(' ', 'T');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) iso += 'T00:00:00';
+    // Bot timestamps are naive UTC ("YYYY-MM-DD HH:MM:SS"). Without an
+    // explicit zone JS parses them as local time and shifts the displayed hour.
+    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) iso += 'Z';
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d;
+  }
   function fmtDate(s) {
     if (isNil(s)) return '—';
-    var d = new Date(String(s).replace(' ', 'T'));
-    if (isNaN(d.getTime())) return String(s);
+    var d = parseUtcDate(s);
+    if (!d) return String(s);
     return d.toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
   function relTime(s) {
     if (!s) return '—';
-    var d = new Date(String(s).replace(' ', 'T'));
-    if (isNaN(d.getTime())) return String(s);
+    var d = parseUtcDate(s);
+    if (!d) return String(s);
     var diff = Math.round((Date.now() - d.getTime()) / 1000);
     if (diff < 0) diff = 0;
     if (diff < 60) return diff + 's ago';
@@ -252,11 +264,14 @@
       : status === 'OPEN' ? 'open' : '');
     return {
       id: t.id, date: t.date || t.created_at || '', symbol: t.symbol || t.base_symbol || '',
+      opened_at: t.opened_at || t.date || t.created_at || '',
+      closed_at: t.closed_at || t.date || t.created_at || '',
       base_symbol: t.base_symbol || baseSymbol(t.symbol || ''), method: t.method || '',
       status: status, outcome: String(outcome || '').toLowerCase(), direction: t.direction || 'Long',
       entry_price: t.entry_price, tp1_price: t.tp1_price != null ? t.tp1_price : t.tp_price,
       stop_loss_price: t.stop_loss_price, sl_price: t.sl_price, profit_pct: t.profit_pct,
-      duration: t.duration || '', confidence: t.confidence, imbalance_pct: t.imbalance_pct,
+      exit_price: t.exit_price, duration: t.duration || '', duration_hours: t.duration_hours,
+      confidence: t.confidence, imbalance_pct: t.imbalance_pct,
       ai_reasoning: t.ai_reasoning, volume: t.volume != null ? t.volume : t.quote_volume,
       raw: t,
     };
@@ -619,7 +634,7 @@
     fetchLive: fetchLive, fetchMapped: fetchMapped, liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
     // format
     esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
-    fmtDate: fmtDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,
+    fmtDate: fmtDate, parseUtcDate: parseUtcDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,
     baseSymbol: baseSymbol, symIcon: symIcon, symColor: symColor,
     // badges
     badgeStatus: badgeStatus, badgeOutcome: badgeOutcome,

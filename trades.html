@@ -24,7 +24,7 @@
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=5"></script>
+<script src="./static/js/app.js?v=7"></script>
 <script>
 (function () {
   'use strict';
@@ -43,7 +43,7 @@
       '</div>';
 
     try { all = await App.fetchMapped('trades_realized.json'); } catch (e) { all = []; }
-    all = (all || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    all = (all || []).slice().sort(function (a, b) { return String(b.opened_at || b.date || '').localeCompare(String(a.opened_at || a.date || '')); });
 
     var methods = Array.from(new Set(all.map(function (t) { return t.method; }).filter(Boolean))).sort();
     var msel = document.getElementById('f-method');
@@ -61,22 +61,28 @@
       });
       App.buildTable(document.getElementById('trades-table'), {
         columns: [
-          { key: 'date', label: 'Date', type: 'date', render: function (r) { return App.fmtDate(r.date); } },
+          { key: 'opened_at', label: 'Opened', type: 'date', render: function (r) {
+              var tip = 'Opened: ' + App.fmtDate(r.opened_at);
+              if (r.closed_at && r.closed_at !== r.opened_at) tip += ' · Closed: ' + App.fmtDate(r.closed_at);
+              if (r.duration) tip += ' · ' + r.duration;
+              return '<span title="' + App.esc(tip) + '">' + App.fmtDate(r.opened_at) + '</span>';
+            } },
           { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
           { key: 'method', label: 'Method', render: function (r) { return App.esc(r.method || '—'); } },
           { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
           { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
+          { key: 'tp1_price', label: 'TP', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.tp1_price); } },
           { key: 'profit_pct', label: 'P/L %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
-          { key: 'confidence', label: 'Conf.', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
+          { key: 'confidence', label: 'AI Conf.', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
           { key: 'outcome', label: 'Outcome', render: function (r) { return App.badgeOutcome(r.outcome); } },
         ],
-        rows: rows, defaultSort: 'date', defaultDir: 'desc',
+        rows: rows, defaultSort: 'opened_at', defaultDir: 'desc',
         emptyTitle: 'No trades match', emptyMsg: 'Adjust the filters to see more results.',
       });
     }
     ['f-sym', 'f-status', 'f-method'].forEach(function (id) { var el = document.getElementById(id); el.addEventListener('input', apply); el.addEventListener('change', apply); });
     document.getElementById('export-btn').addEventListener('click', function () {
-      var cols = ['date', 'symbol', 'method', 'status', 'profit_pct', 'outcome'];
+      var cols = ['opened_at', 'closed_at', 'symbol', 'method', 'status', 'entry_price', 'tp1_price', 'exit_price', 'profit_pct', 'confidence', 'duration', 'outcome'];
       var csv = cols.join(',') + '\n' + all.map(function (r) { return cols.map(function (c) { return '"' + String(r[c] == null ? '' : r[c]).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
       var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'trades.csv'; a.click();
     });
