@@ -1110,16 +1110,6 @@
     "last_trade": "2026-08-26 13:01:58"
   },
   {
-    "symbol": "AURORA",
-    "total": 1,
-    "wins": 0,
-    "losses": 1,
-    "win_rate": 0.0,
-    "avg_profit": -1.5,
-    "total_profit": -1.5,
-    "last_trade": "2026-10-05 20:52:27"
-  },
-  {
     "symbol": "ATOM",
     "total": 1,
     "wins": 1,

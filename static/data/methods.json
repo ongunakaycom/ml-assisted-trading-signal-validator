@@ -25,11 +25,11 @@
   },
   {
     "method": "Unknown",
-    "count": 10,
-    "win_rate": 90.0,
-    "avg_profit": 3.3,
-    "total_profit": 32.97,
-    "avg_duration_hours": 19.29
+    "count": 9,
+    "win_rate": 100.0,
+    "avg_profit": 3.83,
+    "total_profit": 34.47,
+    "avg_duration_hours": 21.28
   },
   {
     "method": "GATE_3A_WHALE_HUNTER_TREND",
