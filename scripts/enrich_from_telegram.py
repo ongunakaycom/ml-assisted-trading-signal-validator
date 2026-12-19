@@ -52,7 +52,7 @@ def period_minutes(p):
 
 # Outcome header shared by the signal guard and the outcome parser
 OUTCOME_RE = re.compile(
-    r'#([A-Z0-9]{2,12})/(USDC|USDT|USDT_M)\s*[^\nA-Za-z]*'
+    r'#([A-Z0-9]{1,12})/(USDC|USDT|USDT_M)\s*[^\nA-Za-z]*'
     r'(All targets achieved|All entries achieved|Cancelled)', re.I)
 
 def parse_signal(mid, posted, t):
@@ -61,7 +61,7 @@ def parse_signal(mid, posted, t):
         return None  # outcome message, not a signal
     if not re.search(r'(Market Entry|Entry Price|Take[- ]Profit)', t):
         return None  # not a signal post (random channel chatter)
-    sym = re.search(r'#([A-Z0-9]{2,12})/(USDC|USDT|USDT_M)', t)
+    sym = re.search(r'#([A-Z0-9]{1,12})/(USDC|USDT|USDT_M)', t)
     if not sym:
         return None
     base, quote = sym.group(1), sym.group(2).replace('_M', '')
@@ -93,12 +93,9 @@ def parse_signal(mid, posted, t):
         sc = re.search(r'Score:\s*(\d+)\s*/\s*(\d+)', t)
         if sc:
             sig['gate_score'], sig['gate_score_max'] = int(sc.group(1)), int(sc.group(2))
-        sig['pre_pump'] = 1 if re.search(r'Pre-Pump:\s*YES', t) else (0 if re.search(r'Pre-Pump:\s*NO', t) else None)
-        sig['breakout'] = 1 if re.search(r'Breakout:\s*YES', t) else (0 if re.search(r'Breakout:\s*NO', t) else None)
         wm = re.search(r'Whale Methods:\s*(\d+)\s*/\s*(\d+)', t)
         if wm:
             sig['whale_methods_passed'], sig['whale_methods_total'] = int(wm.group(1)), int(wm.group(2))
-        sig['imbalance_pct'] = fnum((re.search(r'Imbalance:\s*([+-]?[\d.]+)%', t) or [None, None])[1])
         ai = re.search(r'AI:\s*(APPROVED|REJECTED)\s*\((\d+)%,\s*Risk:\s*(\w+)\)', t)
         if ai:
             sig['ai_status'], sig['confidence'], sig['risk_level'] = ai.group(1), fnum(ai.group(2)), ai.group(3)
@@ -108,7 +105,10 @@ def parse_signal(mid, posted, t):
             if ofs:
                 sig['order_flow_imbalance_score'] = fnum(ofs.group(1))
     else:
-        sig['entry_price'] = fnum((re.search(r'Entry Price:\s*\$?(' + NUM + ')', t) or [None, None])[1])
+        entries = [fnum(x) for x in re.findall(r'Entry Price:\s*\$?(' + NUM + ')', t)]
+        entries = [x for x in entries if x is not None]
+        if entries:
+            sig['entry_price'] = round(sum(entries) / len(entries), 10)
         tp = re.search(r'Take-Profit:\s*\$?(' + NUM + r')\s*(?:USDC|USDT)?\s*\(\+([\d.]+)%\)', t)
         if tp:
             sig['tp_price'], sig['target_pct'] = fnum(tp.group(1)), fnum(tp.group(2))
@@ -116,15 +116,39 @@ def parse_signal(mid, posted, t):
         sig['rr_ratio'] = fnum(rr.group(1)) if rr else None
         cf = re.search(r'Confidence:\s*(\d+)%', t)
         sig['confidence'] = fnum(cf.group(1)) if cf else None
-        wm = re.search(r'(?:Whale Activity|Pre-Pump Signals):\s*(\d+)\s*/\s*(\d+)', t)
-        if wm:
-            sig['whale_methods_passed'], sig['whale_methods_total'] = int(wm.group(1)), int(wm.group(2))
         st = re.search(r'(?:📈|📌)\s*Stage:\s*([^\n]+)', t)
         sig['stage'] = st.group(1).strip() if st else None
         er = re.search(r'Expected resolution:\s*([^\n]+)', t)
         sig['expected_resolution'] = er.group(1).strip() if er else None
         ac = re.search(r'Action:\s*([^\n]+)', t)
         sig['action'] = ac.group(1).strip() if ac else None
+    # Fields shared by both formats (legacy posts often carry these too).
+    if sig['pre_pump'] is None:
+        pp = re.search(r'Pre-Pump(?:\s+Detected)?:\s*[^\nA-Za-z]*(YES|NO)\b', t, re.I)
+        if pp:
+            sig['pre_pump'] = 1 if pp.group(1).upper() == 'YES' else 0
+    if sig['breakout'] is None:
+        bo = re.search(r'Breakout(?:\s+Confirmed)?:\s*[^\nA-Za-z]*(YES|NO)\b', t, re.I)
+        if bo:
+            sig['breakout'] = 1 if bo.group(1).upper() == 'YES' else 0
+    if sig['whale_methods_passed'] is None:
+        wm = re.search(r'(?:Whale Activity|Pre-Pump Signals):\s*(\d+)\s*/\s*(\d+)', t)
+        if wm:
+            sig['whale_methods_passed'], sig['whale_methods_total'] = int(wm.group(1)), int(wm.group(2))
+    if sig['whale_methods_passed'] is None:
+        wm = re.search(r'Whale Detection Methods:\s*(\d+)\s*/\s*(\d+)', t)
+        if wm:
+            sig['whale_methods_passed'], sig['whale_methods_total'] = int(wm.group(1)), int(wm.group(2))
+    if sig['imbalance_pct'] is None:
+        sig['imbalance_pct'] = fnum((re.search(r'Imbalance:\s*([+-]?[\d.]+)%', t) or [None, None])[1])
+    if sig['amount_pct'] is None:
+        am = re.search(r'(?:Final\s+)?Amount:\s*([\d.]+)%', t)
+        if am:
+            sig['amount_pct'] = fnum(am.group(1))
+    if sig['risk_level'] is None:
+        rk = re.search(r'Risk Level:\s*(LOW|MEDIUM|MODERATE|HIGH|EXTREME)', t, re.I)
+        if rk:
+            sig['risk_level'] = rk.group(1).upper()
     sig['volume_24h'] = fnum((re.search(r'Volume 24h:\s*\$?(' + NUM + ')', t) or [None, None])[1])
     sig['change_24h_pct'] = fnum((re.search(r'24h Change:\s*([+-]?[\d.]+)%', t) or [None, None])[1])
     if sig['tp_price'] and not sig['target_pct'] and sig['entry_price']:
@@ -325,14 +349,28 @@ def main():
     for tr in cur.execute('SELECT * FROM trades').fetchall():
         base = base_of(tr)
         quote = 'USDT' if (tr['symbol'] or '').endswith('USDT') else 'USDC'
-        # open time = trade.date (Cornix Date = signal/entry time)
+        # open time = trade.date (Cornix Date = signal/entry time).
+        # Tight 20-min window as before; allow up to 90 min only when both
+        # entry and TP prices agree (some Cornix rows are timestamp-shifted
+        # or use the averaged multi-entry price).
+        def close_rel(a, b):
+            if a is None or b is None:
+                return True
+            try:
+                a, b = float(a), float(b)
+            except (TypeError, ValueError):
+                return True
+            return abs(a - b) <= 0.005 * max(abs(a), abs(b), 1e-12)
         cands = []
         for s in sig_idx.get(base, []):
             if s['quote'] != quote:
                 continue
             diff = abs((datetime.datetime.strptime(tr['date'], '%Y-%m-%d %H:%M:%S') -
                         datetime.datetime.strptime(s['signal_utc'], '%Y-%m-%d %H:%M:%S')).total_seconds())
-            if diff <= 20 * 60:
+            if diff <= 90 * 60 and (
+                    diff <= 20 * 60 or (
+                        close_rel(tr['entry_price'], s['entry_price']) and
+                        close_rel(tr['tp1_price'], s['tp_price']))):
                 ex_bonus = 1 if (s['exchange'] and tr['exchange'] and s['exchange'] == tr['exchange']) else 0
                 cands.append((diff, -ex_bonus, s))
         if not cands:

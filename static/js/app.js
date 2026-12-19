@@ -277,7 +277,7 @@
       whale_methods_passed: t.whale_methods_passed, whale_methods_total: t.whale_methods_total,
       order_flow_imbalance_score: t.order_flow_imbalance_score, volume_24h: t.volume_24h,
       change_24h_pct: t.change_24h_pct, risk_level: t.risk_level, target_pct: t.target_pct,
-      rr_ratio: t.rr_ratio, ai_status: t.ai_status,
+      amount_pct: t.amount_pct, rr_ratio: t.rr_ratio, stage: t.stage, ai_status: t.ai_status,
       signal_message_id: t.signal_message_id, signal_utc: t.signal_utc,
       ai_reasoning: t.ai_reasoning, volume: t.volume != null ? t.volume : t.quote_volume,
       raw: t,
@@ -389,14 +389,20 @@
     }
     function render() {
       var thead = columns.map(function (c) {
-        var ind = c.key === sortKey ? (sortDir === 'asc' ? '↑' : '↓') : '';
-        return '<th class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' sortable" data-key="' + esc(c.key) + '">' +
-          esc(c.label) + '<span class="sort-ind">' + ind + '</span></th>';
+        var sortable = c.sortable !== false;
+        var ind = sortable && c.key === sortKey ? (sortDir === 'asc' ? '↑' : '↓') : '';
+        return '<th class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + (sortable ? ' sortable' : '') + '"' +
+          (sortable ? ' data-key="' + esc(c.key) + '"' : '') + '>' +
+          esc(c.label) + (sortable ? '<span class="sort-ind">' + ind + '</span>' : '') + '</th>';
       }).join('');
       var body = sorted(rows).map(function (r) {
-        return '<tr>' + columns.map(function (c) {
+        var main = '<tr' + (config.rowClass ? ' class="' + esc(config.rowClass(r)) + '"' : '') + '>' + columns.map(function (c) {
           return '<td class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' ' + (c.tnum ? 'tnum' : '') + '">' + c.render(r) + '</td>';
         }).join('') + '</tr>';
+        if (config.detailRender && config.isExpanded && config.isExpanded(r)) {
+          main += '<tr class="row-detail"><td colspan="' + columns.length + '">' + config.detailRender(r) + '</td></tr>';
+        }
+        return main;
       }).join('');
       mount.innerHTML = '<div class="table-scroll"><table class="data"><thead><tr>' + thead + '</tr></thead><tbody>' + body + '</tbody></table></div>';
       mount.querySelectorAll('th.sortable').forEach(function (th) {

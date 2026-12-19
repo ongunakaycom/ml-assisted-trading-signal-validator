@@ -20,90 +20,261 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=6">
+  <link rel="stylesheet" href="./static/css/style.css?v=7">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=8"></script>
+<script src="./static/js/app.js?v=9"></script>
 <script>
 (function () {
   'use strict';
   var all = [];
+  var expanded = {};
+  var showAdvancedCols = false;
+
+  function keyOf(r) {
+    return r.id != null ? ('id:' + r.id) : (String(r.symbol || '') + '|' + String(r.date || '') + '|' + String(r.entry_price || ''));
+  }
+  function fmtVol(v) {
+    if (v == null || v === '') return '—';
+    var n = Number(v);
+    if (!isFinite(n)) return '—';
+    if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return '$' + (n / 1e3).toFixed(2) + 'K';
+    return '$' + n.toFixed(2);
+  }
+  function boolTxt(v) { return v == null ? '—' : (Number(v) ? 'YES' : 'NO'); }
+  function dash(v) { return (v == null || v === '') ? '—' : String(v); }
+
+  function detailHtml(r) {
+    var items = [
+      ['Trade ID', dash(r.id)],
+      ['Signal UTC', dash(r.signal_utc)],
+      ['Session', dash(r.session)],
+      ['Gate Score', r.gate_score != null ? (r.gate_score + '/' + (r.gate_score_max || 100)) : '—'],
+      ['Pre-Pump', boolTxt(r.pre_pump)],
+      ['Breakout', boolTxt(r.breakout)],
+      ['Whale Methods', r.whale_methods_passed != null ? (r.whale_methods_passed + '/' + (r.whale_methods_total || 13)) : '—'],
+      ['Imbalance %', r.imbalance_pct != null ? (App.fmtSigned(r.imbalance_pct, 1) + '%') : '—'],
+      ['Order Flow Score', r.order_flow_imbalance_score != null ? App.fmtNum(r.order_flow_imbalance_score, 2) : '—'],
+      ['Volume 24h', fmtVol(r.volume_24h)],
+      ['24h Change', r.change_24h_pct != null ? (App.fmtSigned(r.change_24h_pct, 1) + '%') : '—'],
+      ['Risk Level', dash(r.risk_level)],
+      ['AI Confidence', r.confidence != null ? (r.confidence + '%') : '—'],
+      ['Amount %', r.amount_pct != null ? (r.amount_pct + '%') : '—'],
+      ['RR Ratio', r.rr_ratio != null ? ('1:' + r.rr_ratio) : '—'],
+      ['Target %', r.target_pct != null ? (App.fmtSigned(r.target_pct, 2) + '%') : '—'],
+      ['AI Status', dash(r.ai_status)],
+      ['Signal Msg ID', dash(r.signal_message_id)],
+      ['Duration', dash(r.duration)],
+      ['Stage', dash(r.stage)]
+    ];
+    var html = '<div class="detail-grid">' + items.map(function (it) {
+      return '<div class="detail-item"><div class="dl">' + App.esc(it[0]) + '</div><div class="dv">' + App.esc(it[1]) + '</div></div>';
+    }).join('') + '</div>';
+    if (r.ai_reasoning) {
+      html += '<div class="detail-reasoning"><div class="dl">AI Reasoning / Signal Note</div><div class="dv">' + App.esc(r.ai_reasoning) + '</div></div>';
+    }
+    return html;
+  }
+
   App.boot('trades', async function (content) {
     content.innerHTML =
-      '<div class="content-head"><div><h1>Trade History</h1><div class="ch-sub">Realized trades with client-side filtering.</div></div>' +
-      '<div class="spacer"></div><button class="btn btn-ghost btn-sm" id="export-btn">Export CSV</button></div>' +
+      '<div class="content-head"><div><h1>Trade History</h1><div class="ch-sub">Realized trades with client-side filtering. Expand any row for full signal &amp; ML features.</div></div>' +
+      '<div class="spacer"></div><button class="btn btn-ghost btn-sm" id="adv-toggle" aria-expanded="false">More filters ▾</button>' +
+      '<button class="btn btn-ghost btn-sm" id="cols-toggle" aria-pressed="false">More columns</button>' +
+      '<button class="btn btn-ghost btn-sm" id="export-btn">Export CSV</button></div>' +
       '<div class="table-card">' +
-        '<div class="table-toolbar" style="padding:16px 16px 0;">' +
-          '<div class="search"><span class="search-ico">' + App.icons.search + '</span><input class="input" id="f-sym" placeholder="Search symbol…"></div>' +
+        '<div class="table-toolbar" style="padding:16px 16px 0; margin:0;">' +
+          '<div class="search"><span class="search-ico">' + App.icons.search + '</span><input class="input" id="f-sym" placeholder="Search symbol…" autocomplete="off"></div>' +
           '<select class="input" id="f-status" style="max-width:170px;"><option value="">All statuses</option><option value="TP_HIT">TP Hit (Win)</option><option value="SL_HIT">SL Hit (Loss)</option></select>' +
           '<select class="input" id="f-method" style="max-width:230px;"><option value="">All gates</option></select>' +
+          '<span class="toolbar-note" id="trade-summary"></span>' +
+        '</div>' +
+        '<div class="adv-filters hidden" id="adv-filters">' +
+          '<div class="adv-field"><label for="f-session">Session</label><select class="input" id="f-session"><option value="">All sessions</option><option>ASIAN</option><option>EUROPEAN</option><option>US</option><option>PACIFIC</option><option>OVERLAP</option></select></div>' +
+          '<div class="adv-field"><label for="f-outcome">Outcome</label><select class="input" id="f-outcome"><option value="">All outcomes</option><option value="win">Win</option><option value="loss">Loss</option></select></div>' +
+          '<div class="adv-field"><label for="f-risk">Risk Level</label><select class="input" id="f-risk"><option value="">All risk levels</option><option>LOW</option><option>MEDIUM</option><option>MODERATE</option><option>HIGH</option><option>EXTREME</option></select></div>' +
+          '<div class="adv-field"><label for="f-minconf">Min AI Confidence %</label><input class="input" id="f-minconf" type="number" min="0" max="100" placeholder="e.g. 80"></div>' +
+          '<div class="adv-field"><label for="f-minimb">Min Imbalance %</label><input class="input" id="f-minimb" type="number" step="0.1" placeholder="e.g. 30"></div>' +
+          '<div class="adv-field"><label for="f-minwhale">Min Whale Methods</label><input class="input" id="f-minwhale" type="number" min="0" max="20" placeholder="e.g. 5"></div>' +
+          '<div class="adv-field"><label for="f-prepump">Pre-Pump</label><select class="input" id="f-prepump"><option value="">Any</option><option value="1">Yes</option><option value="0">No</option></select></div>' +
+          '<div class="adv-field"><label for="f-breakout">Breakout</label><select class="input" id="f-breakout"><option value="">Any</option><option value="1">Yes</option><option value="0">No</option></select></div>' +
+          '<div class="adv-field"><label for="f-from">From date</label><input class="input" id="f-from" type="date"></div>' +
+          '<div class="adv-field"><label for="f-to">To date</label><input class="input" id="f-to" type="date"></div>' +
+          '<div class="adv-actions"><button class="btn btn-ghost btn-sm" id="reset-filters">Reset filters</button></div>' +
         '</div>' +
         '<div id="trades-table"></div>' +
       '</div>';
 
     try { all = await App.fetchMapped('trades_realized.json'); } catch (e) { all = []; }
-    all = (all || []).slice().sort(function (a, b) { return String(b.opened_at || b.date || '').localeCompare(String(a.opened_at || a.date || '')); });
+    all = (all || []).slice().sort(function (a, b) {
+      return String(b.date || b.opened_at || '').localeCompare(String(a.date || a.opened_at || ''));
+    });
 
     var methods = Array.from(new Set(all.map(function (t) { return t.method; }).filter(Boolean))).sort();
     var msel = document.getElementById('f-method');
     methods.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = m; msel.appendChild(o); });
 
-    function apply() {
-      var sym = document.getElementById('f-sym').value.trim().toUpperCase();
-      var st = document.getElementById('f-status').value.toUpperCase();
-      var me = document.getElementById('f-method').value;
-      var rows = all.filter(function (t) {
+    function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+    function numOrNull(id) { var v = val(id); if (v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
+
+    function currentRows() {
+      var sym = val('f-sym').toUpperCase();
+      var st = val('f-status').toUpperCase();
+      var me = val('f-method');
+      var sess = val('f-session').toUpperCase();
+      var oc = val('f-outcome').toLowerCase();
+      var risk = val('f-risk').toUpperCase();
+      var minConf = numOrNull('f-minconf');
+      var minImb = numOrNull('f-minimb');
+      var minWhale = numOrNull('f-minwhale');
+      var pp = val('f-prepump');
+      var bo = val('f-breakout');
+      var from = val('f-from');
+      var to = val('f-to');
+      return all.filter(function (t) {
         if (sym && String(t.symbol || '').toUpperCase().indexOf(sym) < 0) return false;
         if (st && String(t.status || '').toUpperCase() !== st) return false;
-        if (me && (t.method || '') !== me) return false;
+        if (me && String(t.method || '') !== me) return false;
+        if (sess && String(t.session || '').toUpperCase() !== sess) return false;
+        if (oc && String(t.outcome || '').toLowerCase() !== oc) return false;
+        if (risk && String(t.risk_level || '').toUpperCase() !== risk) return false;
+        if (minConf != null && (t.confidence == null || Number(t.confidence) < minConf)) return false;
+        if (minImb != null && (t.imbalance_pct == null || Number(t.imbalance_pct) < minImb)) return false;
+        if (minWhale != null && (t.whale_methods_passed == null || Number(t.whale_methods_passed) < minWhale)) return false;
+        if (pp !== '' && Number(t.pre_pump) !== Number(pp)) return false;
+        if (bo !== '' && Number(t.breakout) !== Number(bo)) return false;
+        var day = String(t.date || t.opened_at || '').slice(0, 10);
+        if (from && day && day < from) return false;
+        if (to && day && day > to) return false;
         return true;
       });
+    }
+
+    function apply() {
+      var rows = currentRows();
+      var summary = document.getElementById('trade-summary');
+      if (summary) summary.textContent = rows.length + ' of ' + all.length + ' trades';
+
+      var columns = [
+        { key: '_expand', label: '', sortable: false, align: 'center', render: function (r) {
+            var k = keyOf(r);
+            return '<button type="button" class="row-expand" data-key="' + App.esc(k) + '" aria-expanded="' + (expanded[k] ? 'true' : 'false') + '" title="' + (expanded[k] ? 'Hide details' : 'Show all data') + '">' + (expanded[k] ? '▾' : '▸') + '</button>';
+          } },
+        { key: 'date', label: 'Opened', type: 'date', render: function (r) {
+            var dt = r.date || r.opened_at || '';
+            var tip = 'Opened: ' + App.fmtDate(dt);
+            if (r.closed_at && r.closed_at !== dt) tip += ' · Closed: ' + App.fmtDate(r.closed_at);
+            if (r.duration) tip += ' · ' + r.duration;
+            return '<span title="' + App.esc(tip) + '">' + App.fmtDate(dt) + '</span>';
+          } },
+        { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+        { key: 'method', label: 'Gate', render: function (r) {
+            var tip = [];
+            if (r.session) tip.push('Session: ' + r.session);
+            if (r.gate_score != null) tip.push('Score: ' + r.gate_score + '/' + (r.gate_score_max || 100));
+            if (r.whale_methods_passed != null) tip.push('Whale methods: ' + r.whale_methods_passed + '/' + (r.whale_methods_total || 13));
+            if (r.pre_pump != null) tip.push('Pre-Pump: ' + (r.pre_pump ? 'YES' : 'NO'));
+            if (r.breakout != null) tip.push('Breakout: ' + (r.breakout ? 'YES' : 'NO'));
+            if (r.risk_level) tip.push('Risk: ' + r.risk_level);
+            return '<span' + (tip.length ? ' title="' + App.esc(tip.join(' · ')) + '"' : '') + '>' + App.esc(r.method || '—') + '</span>';
+          } },
+        { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
+        { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
+        { key: 'tp1_price', label: 'TP', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.tp1_price); } },
+        { key: 'profit_pct', label: 'P/L %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
+        { key: 'duration_hours', label: 'Time to Target', align: 'right', type: 'num', tnum: true, render: function (r) {
+            var h = Number(r.duration_hours);
+            if (isFinite(h) && h > 0) {
+              var m = Math.round(h * 60), d = Math.floor(m / 1440); m %= 1440;
+              var hh = Math.floor(m / 60), mm = m % 60;
+              var txt = d > 0 ? (d + 'd ' + hh + 'h') : (hh > 0 ? (mm ? hh + 'h ' + mm + 'm' : hh + 'h') : mm + 'm');
+              return '<span title="' + App.esc('Signal to target: ' + (r.duration || txt)) + '">' + App.esc(txt) + '</span>';
+            }
+            return App.esc(r.duration || '—');
+          } },
+        { key: 'confidence', label: 'AI Conf.', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
+        { key: 'outcome', label: 'Outcome', render: function (r) { return App.badgeOutcome(r.outcome); } }
+      ];
+
+      if (showAdvancedCols) {
+        columns.push(
+          { key: 'session', label: 'Session', render: function (r) { return App.esc(r.session || '—'); } },
+          { key: 'gate_score', label: 'Gate Score', align: 'center', type: 'num', tnum: true, render: function (r) { return r.gate_score != null ? App.esc(r.gate_score + '/' + (r.gate_score_max || 100)) : '—'; } },
+          { key: 'whale_methods_passed', label: 'Whale', align: 'center', type: 'num', tnum: true, render: function (r) { return r.whale_methods_passed != null ? App.esc(r.whale_methods_passed + '/' + (r.whale_methods_total || 13)) : '—'; } },
+          { key: 'pre_pump', label: 'Pre-Pump', align: 'center', render: function (r) { return App.esc(boolTxt(r.pre_pump)); } },
+          { key: 'breakout', label: 'Breakout', align: 'center', render: function (r) { return App.esc(boolTxt(r.breakout)); } },
+          { key: 'imbalance_pct', label: 'Imbalance', align: 'right', type: 'num', tnum: true, render: function (r) { return r.imbalance_pct != null ? App.esc(App.fmtSigned(r.imbalance_pct, 1) + '%') : '—'; } },
+          { key: 'volume_24h', label: 'Vol 24h', align: 'right', type: 'num', tnum: true, render: function (r) { return App.esc(fmtVol(r.volume_24h)); } },
+          { key: 'change_24h_pct', label: '24h Chg', align: 'right', type: 'num', tnum: true, render: function (r) { return r.change_24h_pct != null ? App.esc(App.fmtSigned(r.change_24h_pct, 1) + '%') : '—'; } },
+          { key: 'risk_level', label: 'Risk', render: function (r) { return App.esc(r.risk_level || '—'); } },
+          { key: 'amount_pct', label: 'Amount %', align: 'right', type: 'num', tnum: true, render: function (r) { return r.amount_pct != null ? App.esc(r.amount_pct + '%') : '—'; } }
+        );
+      }
+
       App.buildTable(document.getElementById('trades-table'), {
-        columns: [
-          { key: 'opened_at', label: 'Opened', type: 'date', render: function (r) {
-              var tip = 'Opened: ' + App.fmtDate(r.opened_at);
-              if (r.closed_at && r.closed_at !== r.opened_at) tip += ' · Closed: ' + App.fmtDate(r.closed_at);
-              if (r.duration) tip += ' · ' + r.duration;
-              return '<span title="' + App.esc(tip) + '">' + App.fmtDate(r.opened_at) + '</span>';
-            } },
-          { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
-          { key: 'method', label: 'Gate', render: function (r) {
-              var tip = [];
-              if (r.session) tip.push('Session: ' + r.session);
-              if (r.gate_score != null) tip.push('Score: ' + r.gate_score + '/' + (r.gate_score_max || 100));
-              if (r.whale_methods_passed != null) tip.push('Whale methods: ' + r.whale_methods_passed + '/' + (r.whale_methods_total || 13));
-              if (r.pre_pump != null) tip.push('Pre-Pump: ' + (r.pre_pump ? 'YES' : 'NO'));
-              if (r.breakout != null) tip.push('Breakout: ' + (r.breakout ? 'YES' : 'NO'));
-              if (r.risk_level) tip.push('Risk: ' + r.risk_level);
-              return '<span' + (tip.length ? ' title="' + App.esc(tip.join(' · ')) + '"' : '') + '>' + App.esc(r.method || '—') + '</span>';
-            } },
-          { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },
-          { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
-          { key: 'tp1_price', label: 'TP', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.tp1_price); } },
-          { key: 'profit_pct', label: 'P/L %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
-          { key: 'duration_hours', label: 'Time to Target', align: 'right', type: 'num', tnum: true, render: function (r) {
-              var h = Number(r.duration_hours);
-              if (isFinite(h) && h > 0) {
-                var m = Math.round(h * 60), d = Math.floor(m / 1440); m %= 1440;
-                var hh = Math.floor(m / 60), mm = m % 60;
-                var txt = d > 0 ? (d + 'd ' + hh + 'h') : (hh > 0 ? (mm ? hh + 'h ' + mm + 'm' : hh + 'h') : mm + 'm');
-                return '<span title="' + App.esc('Signal to target: ' + (r.duration || txt)) + '">' + App.esc(txt) + '</span>';
-              }
-              return App.esc(r.duration || '—');
-            } },
-          { key: 'confidence', label: 'AI Conf.', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
-          { key: 'outcome', label: 'Outcome', render: function (r) { return App.badgeOutcome(r.outcome); } },
-        ],
-        rows: rows, defaultSort: 'opened_at', defaultDir: 'desc',
-        emptyTitle: 'No trades match', emptyMsg: 'Adjust the filters to see more results.',
+        columns: columns,
+        rows: rows,
+        defaultSort: 'date',
+        defaultDir: 'desc',
+        emptyTitle: 'No trades match',
+        emptyMsg: 'Adjust the filters to see more results.',
+        isExpanded: function (r) { return !!expanded[keyOf(r)]; },
+        detailRender: detailHtml
       });
     }
-    ['f-sym', 'f-status', 'f-method'].forEach(function (id) { var el = document.getElementById(id); el.addEventListener('input', apply); el.addEventListener('change', apply); });
+
+    var filterIds = ['f-sym', 'f-status', 'f-method', 'f-session', 'f-outcome', 'f-risk', 'f-minconf', 'f-minimb', 'f-minwhale', 'f-prepump', 'f-breakout', 'f-from', 'f-to'];
+    filterIds.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('input', apply); el.addEventListener('change', apply); }
+    });
+    document.getElementById('reset-filters').addEventListener('click', function () {
+      filterIds.forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+      apply();
+    });
+    document.getElementById('adv-toggle').addEventListener('click', function () {
+      var panel = document.getElementById('adv-filters');
+      panel.classList.toggle('hidden');
+      var open = !panel.classList.contains('hidden');
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+      this.textContent = open ? 'Hide filters ▴' : 'More filters ▾';
+    });
+    document.getElementById('cols-toggle').addEventListener('click', function () {
+      showAdvancedCols = !showAdvancedCols;
+      this.setAttribute('aria-pressed', showAdvancedCols ? 'true' : 'false');
+      this.classList.toggle('btn-soft', showAdvancedCols);
+      this.classList.toggle('btn-ghost', !showAdvancedCols);
+      this.textContent = showAdvancedCols ? 'Core columns' : 'More columns';
+      apply();
+    });
+    document.getElementById('trades-table').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.row-expand') : null;
+      if (!btn) return;
+      var k = btn.getAttribute('data-key');
+      if (expanded[k]) delete expanded[k]; else expanded[k] = true;
+      apply();
+    });
     document.getElementById('export-btn').addEventListener('click', function () {
-      var cols = ['opened_at', 'closed_at', 'symbol', 'method', 'session', 'gate_score', 'status', 'entry_price', 'tp1_price', 'exit_price', 'profit_pct', 'duration', 'duration_hours', 'confidence', 'outcome'];
-      var csv = cols.join(',') + '\n' + all.map(function (r) { return cols.map(function (c) { return '"' + String(r[c] == null ? '' : r[c]).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
-      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'trades.csv'; a.click();
+      var cols = ['id', 'date', 'symbol', 'method', 'session', 'gate_score', 'gate_score_max', 'status', 'outcome',
+        'entry_price', 'tp1_price', 'profit_pct', 'duration', 'duration_hours', 'confidence', 'imbalance_pct',
+        'pre_pump', 'breakout', 'whale_methods_passed', 'whale_methods_total', 'order_flow_imbalance_score',
+        'volume_24h', 'change_24h_pct', 'risk_level', 'amount_pct', 'rr_ratio', 'target_pct', 'ai_status',
+        'stage', 'signal_message_id', 'signal_utc', 'ai_reasoning'];
+      var rows = currentRows();
+      var csv = cols.join(',') + '\n' + rows.map(function (r) {
+        return cols.map(function (c) {
+          var v = r[c];
+          if (c === 'ai_reasoning' && v != null) v = String(v).replace(/\s+/g, ' ');
+          return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        }).join(',');
+      }).join('\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'trades.csv';
+      a.click();
     });
     apply();
   });

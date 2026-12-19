@@ -855,3 +855,40 @@ table.data .cell-strong { color: var(--text-primary); font-weight: 700; }
   .pillar-strip { grid-template-columns: 1fr; }
   .channels-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ---------- Trade ledger: advanced filters + expandable rows ---------- */
+.adv-filters {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+}
+.adv-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.adv-field label {
+  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted);
+}
+.adv-field .input { padding: 8px 10px; font-size: var(--fs-sm); background: var(--bg-surface); }
+.adv-actions { display: flex; align-items: flex-end; gap: 8px; }
+.toolbar-note { font-size: var(--fs-sm); color: var(--text-muted); margin-left: auto; white-space: nowrap; }
+.row-expand {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-hairline); border-radius: 6px; background: var(--bg-surface);
+  color: var(--text-secondary); cursor: pointer; line-height: 1; padding: 0;
+}
+.row-expand:hover { background: var(--accent-primary-soft); color: var(--accent-primary); border-color: transparent; }
+.row-detail > td { padding: 0 !important; background: var(--bg-subtle); border-top: none; }
+.detail-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px 18px; padding: 14px 18px;
+}
+.detail-grid .dl, .detail-reasoning .dl {
+  font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 2px;
+}
+.detail-grid .dv { font-size: var(--fs-sm); color: var(--text-primary); font-weight: 600; overflow-wrap: anywhere; }
+.detail-reasoning { padding: 0 18px 14px; }
+.detail-reasoning .dv {
+  font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
