@@ -23,7 +23,6 @@
   <link rel="stylesheet" href="./static/css/style.css?v=10">
   <link rel="preload" href="./static/js/app.js?v=16" as="script">
   <link rel="preload" href="./static/data/ml_analysis.json" as="fetch" crossorigin="use-credentials">
-  <link rel="preload" href="./static/data/economic_view.json" as="fetch" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
@@ -155,16 +154,13 @@
       return '<button type="button" class="tab' + (i === 0 ? ' active' : '') + '" data-ml-tab-index="' + i + '">' + esc(t.label) + '</button>';
     }).join('');
 
-    var D = null, EV = null;
+    var D = null;
     try {
       D = await App.fetchSnapshot('ml_analysis.json');
     } catch (e) {
       body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot could not be loaded. Run scripts/ml_analysis.py and redeploy.');
       return;
     }
-    try {
-      EV = await App.fetchSnapshot('economic_view.json');
-    } catch (e) { EV = null; }
     if (!D || !D.summary) {
       body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot is empty.');
       return;
@@ -381,118 +377,208 @@
     }
 
     /* ------------------------------------------------ economic */
+    function sumArr(arr) {
+      var t = 0;
+      for (var i = 0; i < arr.length; i++) t += Number(arr[i] || 0);
+      return t;
+    }
+
     function monthlyEconChart(rows) {
       var W = 640, H = 300, ml = 58, mr = 12, mt = 16, mb = 48;
       var pw = W - ml - mr, ph = H - mt - mb;
       var n = rows.length || 1, step = pw / n;
-      var bw = Math.max(4, Math.min(16, step * 0.32));
-      var vals = [];
-      rows.forEach(function (r) {
-        vals.push(Number(r.realized_profit) || 0);
-        vals.push((Number(r.realized_profit) || 0) + (Number(r.kept_cancel_pnl) || 0));
-      });
-      var vmax = Math.max.apply(null, vals.concat([1]));
-      var vmin = Math.min.apply(null, vals.concat([-1]));
-      var span = vmax - vmin;
-      function Y(v) { return mt + (vmax - v) / span * ph; }
-      var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly realized versus economic P&L">';
+      var bw = Math.max(4, Math.min(16, step * 0.30));
+      var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly gross realized versus fee-adjusted net P&L">';
+      var allVals = [];
+      rows.forEach(function (r) { allVals.push(Number(r.gross || 0), Number(r.net || 0)); });
+      var vmax = Math.max.apply(null, allVals.concat([1]));
+      var vmin = Math.min.apply(null, allVals.concat([-1]));
+      var span = vmax - vmin || 1;
+      function Y(v) { return mt + ph - (v - vmin) / span * ph; }
+      var zeroY = Y(0);
+      out += '<line x1="' + ml + '" y1="' + zeroY + '" x2="' + (W - mr) + '" y2="' + zeroY + '" class="ml-base-line"></line>';
       for (var i = 0; i <= 4; i++) {
-        var gv = vmin + span * i / 4, gy = Y(gv);
+        var gv = vmin + (vmax - vmin) * i / 4, gy = Y(gv);
         out += '<line x1="' + ml + '" y1="' + gy + '" x2="' + (W - mr) + '" y2="' + gy + '" class="ml-grid"></line>' +
           '<text x="' + (ml - 6) + '" y="' + (gy + 3) + '" text-anchor="end">' + Math.round(gv) + '</text>';
       }
-      var zeroY = Y(0);
-      out += '<line x1="' + ml + '" y1="' + zeroY + '" x2="' + (W - mr) + '" y2="' + zeroY + '" class="ml-base-line"></line>';
       rows.forEach(function (r, i) {
         var cx = ml + i * step + step / 2;
-        var rv = Number(r.realized_profit) || 0;
-        var cv = rv + (Number(r.kept_cancel_pnl) || 0);
+        var g = Number(r.gross || 0), net = Number(r.net || 0);
         function bar(v, x) {
           var y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v));
           var h = Math.max(1, Math.abs(y2 - y1));
-          return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" class="' + (v >= 0 ? 'ml-bar-pos' : 'ml-bar-loss') + '"></rect>';
+          return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + (bw * 0.40).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" class="' + (v >= 0 ? 'ml-bar-pos' : 'ml-bar-loss') + '"></rect>';
         }
-        var tip = r.month + ' — realized ' + signed(rv, 1) + ' (' + r.realized_count + ' trades), kept cancels ' + signed(r.kept_cancel_pnl, 1) +
-          ', combined ' + signed(cv, 1) + (r.quarantined_pnl ? ', quarantined ' + signed(r.quarantined_pnl, 1) : '');
+        var tip = r.month + ' — brüt gerçekleşen ' + signed(g, 1) + ' pts · net ' + signed(net, 1) + ' pts (' + r.count + ' işlem)';
         out += '<g><title>' + esc(tip) + '</title>' +
-          bar(rv, cx - bw - 1.5) + bar(cv, cx + 1.5) +
+          bar(g, cx - bw * 0.52) + bar(net, cx + bw * 0.12) +
           '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(r.month.slice(2).replace('-', '/')) + '</text></g>';
       });
-      out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 28) + '" text-anchor="middle" class="ml-base-lbl">left bar: realized P&amp;L · right bar: realized + real-cancel P&amp;L</text>';
+      out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 28) + '" text-anchor="middle" class="ml-base-lbl">sol bar: brüt gerçekleşen P&amp;L · sağ bar: işlem başına 0,20 pts gider düşülmüş net P&amp;L</text>';
       return out + '</svg>';
     }
 
     function renderEconomic() {
-      if (!EV) {
-        body.innerHTML = App.emptyState('Economic View unavailable', 'The economic snapshot could not be loaded. Run scripts/export_data.py and redeploy.');
+      if (!D) {
+        body.innerHTML = App.emptyState('Economic View unavailable', 'Run scripts/ml_analysis.py and redeploy.');
         return;
       }
-      var R = EV.realized || {}, Q = (EV.cancels || {}).quarantined || {}, K = (EV.cancels || {}).kept || {};
-      var T = EV.economic_totals || {}, lp = EV.label_preview || {};
+      var s = D.summary || {};
+      var preds = D.predictions || [];
+      var n = Number(s.rows || preds.length || 0);
+      var FEE = 0.20; // round-trip spot fee + slippage, points per trade
+      var gross = Number(s.total_profit_pct || 0);
+      var feeTotal = FEE * n;
+      var net = gross - feeTotal;
+      var grossExp = n ? gross / n : 0;
+      var netExp = n ? net / n : 0;
+
+      var winsPct = [], lossesPct = [];
+      preds.forEach(function (r) {
+        var p = Number(r.profit_pct || 0);
+        if (p > 0) winsPct.push(p); else if (p < 0) lossesPct.push(p);
+      });
+      var gw = sumArr(winsPct), gl = sumArr(lossesPct);
+      var pf = gl ? gw / Math.abs(gl) : null;
+      var aw = winsPct.length ? gw / winsPct.length : 0;
+      var al = lossesPct.length ? gl / lossesPct.length : 0;
+      var payoff = al ? aw / Math.abs(al) : null;
+
+      var ordered = preds.slice().sort(function (a, b) {
+        var da = String(a.date || ''), db = String(b.date || '');
+        return da < db ? -1 : da > db ? 1 : 0;
+      });
+      var cum = 0, runMax = 0, maxDD = 0;
+      ordered.forEach(function (r) {
+        cum += Number(r.profit_pct || 0);
+        runMax = Math.max(runMax, cum);
+        maxDD = Math.max(maxDD, runMax - cum);
+      });
+
+      var monthly = {};
+      preds.forEach(function (r) {
+        var m = String(r.date || '').slice(0, 7);
+        if (!m) return;
+        var slot = monthly[m];
+        if (!slot) { slot = { month: m, gross: 0, count: 0 }; monthly[m] = slot; }
+        slot.gross += Number(r.profit_pct || 0);
+        slot.count += 1;
+      });
+      var months = Object.keys(monthly).sort();
+      var chartRows = months.map(function (m) {
+        var slot = monthly[m];
+        var g = slot.gross;
+        return { month: m, gross: g, net: g - FEE * slot.count };
+      });
+
+      var exch = {};
+      preds.forEach(function (r) {
+        var ex = String(r.exchange || '');
+        var group = ex.indexOf('Binance') >= 0 ? 'Binance' : ex.indexOf('Coinbase') >= 0 ? 'Coinbase Advanced Spot' : 'Other';
+        var slot = exch[group];
+        if (!slot) { slot = { count: 0, wins: 0, gross: 0, gl: 0, first: null, last: null }; exch[group] = slot; }
+        slot.count += 1;
+        var p = Number(r.profit_pct || 0);
+        if (p > 0) slot.wins += 1;
+        slot.gross += p;
+        if (p < 0) slot.gl += p;
+        var d = String(r.date || '');
+        if (!slot.first || d < slot.first) slot.first = d;
+        if (!slot.last || d > slot.last) slot.last = d;
+      });
+      var exchRows = Object.keys(exch).map(function (g) {
+        var e = exch[g];
+        var days = e.first && e.last ? Math.max(1, (new Date(e.last) - new Date(e.first)) / 86400000) : 0;
+        return {
+          group: g, count: e.count, wr: e.count ? e.wins / e.count * 100 : 0,
+          gross: e.gross, net: e.gross - FEE * e.count,
+          pf: e.gl ? (e.gross - e.gl) / Math.abs(e.gl) : null,
+          vel: days ? (e.count / days).toFixed(2) : '—'
+        };
+      }).sort(function (a, b) { return b.count - a.count; });
+
+      var byProb = preds.slice().sort(function (a, b) { return Number(a.prob || 0) - Number(b.prob || 0); });
+      function subsetStats(dropPct) {
+        var k = Math.floor(n * dropPct / 100);
+        var sub = byProb.slice(k);
+        var m2 = 0, w2 = 0, gl2 = 0, gw2 = 0;
+        sub.forEach(function (r) {
+          var p = Number(r.profit_pct || 0);
+          m2 += p;
+          if (p > 0) { w2 += 1; gw2 += p; } else if (p < 0) gl2 += p;
+        });
+        return { count: sub.length, gross: m2, net: m2 - FEE * sub.length,
+                 wins: w2, losses: sub.length - w2,
+                 wr: sub.length ? w2 / sub.length * 100 : 0,
+                 pf: gl2 ? (m2 - gl2) / Math.abs(gl2) : null,
+                 exp: sub.length ? m2 / sub.length : 0 };
+      }
+      var allStats = subsetStats(0);
+      var lift10 = subsetStats(10);
+      var lift20 = subsetStats(20);
+
       var html = '<div class="content-head" style="margin-bottom:8px"><div><h1 style="font-size:var(--fs-lg)">Economic View</h1>' +
-        '<div class="ch-sub">Realized results plus real bag-hold cancellations — ops/test noise is quarantined by deterministic rule ' + esc(EV.rule_version || '') + '.</div></div></div>';
+        '<div class="ch-sub">Sadece gerçekleşen (TP_HIT / SL_HIT) işlemlerin saf ekonomisi — hiçbir iptal/ignored satırı herhangi bir sayının içine girmez.</div></div></div>';
 
       html += '<div class="ml-kpi-grid">' +
-        kpi('Realized P&amp;L', signed(R.total_profit, 1), App.fmtNum(R.total || 0) + ' trades · ' + pct(R.win_rate, 1) + ' win rate') +
-        kpi('Real-cancel drag', signed(K.sum_pnl, 1), App.fmtNum(K.rows || 0) + ' kept cancels · median hold ' + num(K.median_duration_h, 1) + ' h') +
-        kpi('Economic P&amp;L', signed(T.total_pnl, 1), 'realized + kept cancels · ' + App.fmtNum(T.rows || 0) + ' rows') +
-        kpi('Quarantined noise', signed(Q.sum_pnl, 1), App.fmtNum(Q.rows || 0) + ' ops rows · ' + (Q.ops_events || 0) + ' events · excluded') +
+        kpi('Brüt Gerçekleşen P&amp;L', signed(gross, 1), App.fmtNum(n) + ' işlem · ' + pct(s.win_rate || 0, 1) + ' win rate (' + App.fmtNum(s.wins || 0) + 'W / ' + App.fmtNum(s.losses || 0) + 'L)') +
+        kpi('Net Ekonomik P&amp;L', signed(net, 1), 'gider: ' + signed(-feeTotal, 2) + ' pts (0,20 pts × ' + App.fmtNum(n) + ') · net beklenti ' + signed(netExp, 3) + ' pts/işlem') +
+        kpi('İşlem Başı Beklenen Değer', signed(grossExp, 3) + ' pts brüt', 'Payoff oranı: ' + (payoff ? payoff.toFixed(2) : '—') + ' (ort. kazanç ' + signed(aw, 2) + ' / ort. kayıp ' + signed(al, 2) + ')') +
+        kpi('Kâr Faktörü &amp; Maks. DD', (pf ? pf.toFixed(2) : '—'), 'maks. kümülatif drawdown: ' + signed(-maxDD, 2) + ' pts (tarih sırası)') +
         '</div>';
 
-      var worst = (EV.monthly || []).slice().sort(function (a, b) { return a.combined - b.combined; })[0];
-      var zeroReal = (EV.monthly || []).filter(function (m) { return !m.realized_count && m.kept_cancel_pnl < -50; })[0];
-      var illu = 'The ' + pct(R.win_rate, 1) + ' win rate is computed on realized trades only. Deep-loss cancellations (bag-hold liquidations) never show up there. ' +
-        (worst ? 'Worst month: <strong>' + esc(worst.month) + '</strong> — realized ' + signed(worst.realized_profit, 1) + ' but combined ' + signed(worst.combined, 1) + ' once real cancels are included. ' : '') +
-        (zeroReal ? esc(zeroReal.month) + ' booked zero realized trades yet still lost ' + signed(zeroReal.kept_cancel_pnl, 1) + ' points to bag-holding. ' : '') +
-        'Economic total across ' + App.fmtNum(T.rows || 0) + ' rows: <strong>' + signed(T.total_pnl, 1) + '</strong>.';
-
-      html += card('The win-rate illusion', 'Monthly realized P&amp;L vs realized + real-cancel P&amp;L',
+      html += card('Aylık Brüt vs. Net P&amp;L', 'Brüt gerçekleşen P&amp;L karşısında 0,20 pts/işlem gider düşülmüş net P&amp;L',
         '<div id="econ-month-chart" class="ml-chart-wrap"></div>' +
-        '<div class="ml-note">' + illu + '</div>');
+        '<div class="ml-note">Her işlem sabit 0,20 pts round-trip gider (spot ücret + slippage) taşır. Aylık netlerin pozitif kalması giderlerin stratejiyi yutmadığını gösterir; negatif aylar gider baskısı olan aylardır.</div>');
 
-      html += card('Bag-hold liquidation sweeps', 'Clustered real cancellations — deep losses, long holds. The true negative tail of the strategy.',
-        '<div id="econ-events-table"></div>' +
-        '<div class="ml-note">June 6 alone erased ' + signed((EV.top_real_events || [])[0] ? (EV.top_real_events[0].sum_pnl) : 0, 1) + ' points across ' +
-        ((EV.top_real_events || [])[0] ? EV.top_real_events[0].n : 0) + ' signals (median hold ' +
-        ((EV.top_real_events || [])[0] ? num(EV.top_real_events[0].median_duration_h, 1) : '—') + ' h) — ' +
-        ((EV.top_real_events || [])[0] && R.total_profit ? pct(Math.abs(EV.top_real_events[0].sum_pnl) / Math.abs(R.total_profit) * 100, 0) : '—') +
-        ' of the entire realized profit. This failure mode is current, not historical: see the long-hold events near the end of the list.</div>');
+      html += card('Borsa / Dönem Ekonomisi', 'Binance versus Coinbase Advanced Spot — işlem sayısı, win rate, brüt/net EV, kâr faktörü, işlem/gün (sermaye hızı)',
+        '<div id="econ-exch-table"></div>' +
+        '<div class="ml-note">Sermaye hızı = dönemdeki işlem sayısı / gün. Her iki borsadaki sadece win/loss satırları hesap girer; iptal/ignored satırları dışlanmıştır.</div>');
 
-      var p = EV.params || {};
-      html += card('Quarantine transparency', 'Deterministic rule ' + esc(EV.rule_version || '') + ' — no ML, no manual curation (overrides reserved)',
-        '<div class="ml-grid-2" style="align-items:start">' +
-        '<div class="ml-note"><strong>Rule:</strong> single-linkage clustering of estimated close times, gap ≤ ' + esc(String(p.cluster_gap_minutes || 45)) + ' min. ' +
-        'OPS event: n ≥ ' + esc(String(p.ops_min_rows || 5)) + ', median duration &lt; ' + esc(String((p.ops_max_median_duration_minutes || 720) / 60)) + ' h, median |PnL| &lt; ' + esc(String(p.ops_max_median_abs_pnl_pct || 1)) + '%. ' +
-        'Row rescue inside OPS events: duration &gt; ' + esc(String((p.rescue_min_duration_minutes || 480) / 60)) + ' h &amp; PnL &lt; ' + esc(String(p.rescue_max_pnl_pct || -2)) + '% (keeps real bag-holds). ' +
-        'Instant flush: duration ≤ ' + esc(String(p.instant_max_duration_minutes || 15)) + ' min &amp; |PnL| ≤ ' + esc(String(p.instant_max_abs_pnl_pct || 1)) + '%.</div>' +
-        '<div>' + kpi('Quarantined rows', App.fmtNum(Q.rows || 0), App.fmtNum(Q.instant_only_rows || 0) + ' instant flushes · ' + App.fmtNum(Q.rescued_rows || 0) + ' rescued back to real') +
-        kpi('Why it is safe', signed(Q.sum_pnl, 1) + ' pts', 'Quarantined PnL is negligible by design (flat-PnL criterion) — removal cannot flatter the numbers') + '</div></div>' +
-        ((EV.review_events || []).length ? '<div class="ml-note"><strong>Review-flagged events</strong> (median |PnL| in 0.8–1.5% band — kept, flagged for calendar check): ' +
-          EV.review_events.map(function (e) { return '<span class="badge badge-accent">' + esc(e.key) + '</span>'; }).join(' ') + '</div>' : ''));
-
-      html += card('ML label preview', 'Negative pool after quarantine — input for purged walk-forward validation',
-        '<div class="ml-kpi-grid">' +
-        kpi('Negative pool', App.fmtNum(lp.negative_pool_total || 0), App.fmtNum(lp.negatives_stop_loss || 0) + ' stop-loss + ' + App.fmtNum(lp.negatives_real_cancel || 0) + ' real cancels') +
-        kpi('Positive pool', App.fmtNum((lp.positives_realized || 0) + (lp.positives_cancel || 0)), App.fmtNum(lp.positives_realized || 0) + ' realized wins (+ ' + App.fmtNum(lp.positives_cancel || 0) + ' positive cancels, optional)') +
-        kpi('Economic dataset', App.fmtNum(lp.economic_dataset_rows || 0), 'realized + kept cancels, ops noise excluded') +
-        '</div>' +
-        '<div class="ml-note">Stop-loss-only labels had ' + App.fmtNum(lp.negatives_stop_loss || 0) + ' negatives; quarantine unlocks the real-cancel negative tail (4.3× class balance). Quarantined rows never enter training; their total PnL (' + signed(Q.sum_pnl, 1) + ') is negligible, so label hygiene costs nothing economically.</div>');
+      html += card('ML OOF Ekonomik Kazanç', 'Tüm 1.010 sinyal versus modelin OOF olasılık puanına göre en düşük skorlu %10 / %20’yi çıkarıldığında EV ve kâr faktörü farkı',
+        '<div id="econ-lift-table"></div>' +
+        '<div class="ml-note">OOF puanı = çıkarma çapraz doğrulamasından elde edilen tahmin olasılığı. Düşük puanlı parçayı çıkarmak net EV’yi artırabilir; bu, modelin filtreleme değeri için işletmesel bir görünüm sağlar.</div>');
 
       body.innerHTML = html;
 
-      document.getElementById('econ-month-chart').innerHTML = monthlyEconChart(EV.monthly || []);
-      App.buildTable(document.getElementById('econ-events-table'), {
+      document.getElementById('econ-month-chart').innerHTML = monthlyEconChart(chartRows);
+
+      App.buildTable(document.getElementById('econ-exch-table'), {
         columns: [
-          { key: 'start', label: 'Close window (UTC)', render: function (r) { return '<span class="cell-strong">' + esc(r.start) + '</span><div class="ml-row-sub">→ ' + esc(r.end) + '</div>'; } },
-          { key: 'n', label: 'Signals', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.n); } },
-          { key: 'median_duration_h', label: 'Median hold', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.median_duration_h, 1) + ' h'; } },
-          { key: 'sum_pnl', label: 'P&amp;L', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.sum_pnl) + '">' + signed(r.sum_pnl, 2) + '</span>'; } }
+          { key: 'group', label: 'Borsa / era' },
+          { key: 'count', label: 'İşlem', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
+          { key: 'wr', label: 'Win rate', align: 'right', render: function (r) { return pct(r.wr, 1) + '%'; } },
+          { key: 'gross', label: 'Brüt EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
+          { key: 'net', label: 'Net EV', align: 'right', render: function (r) { return signed(r.net, 1); } },
+          { key: 'pf', label: 'Kâr faktörü', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
+          { key: 'vel', label: 'İşlem/gün', align: 'right', render: function (r) { return String(r.vel); } }
         ],
-        rows: EV.top_real_events || [], rowKey: function (r) { return r.start; }, defaultSort: 'sum_pnl', defaultDir: 'asc', pageSize: 10,
-        emptyTitle: 'No real-cancel sweeps', emptyMsg: 'No kept cancel clusters with negative PnL.',
+        rows: exchRows, rowKey: function (r) { return r.group; }, defaultSort: 'count', defaultDir: 'desc', pageSize: 10,
+        emptyTitle: 'Veri yok', emptyMsg: 'Borsa bazlı istatistik hesaplanamadı.',
+      });
+
+      App.buildTable(document.getElementById('econ-lift-table'), {
+        columns: [
+          { key: 'scope', label: 'Kapsam' },
+          { key: 'count', label: 'İşlem', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
+          { key: 'gross', label: 'Brüt EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
+          { key: 'net', label: 'Net EV', align: 'right', render: function (r) { return signed(r.net, 1); } },
+          { key: 'wr', label: 'Win rate', align: 'right', render: function (r) { return pct(r.wr, 1) + '%'; } },
+          { key: 'pf', label: 'Kâr faktörü', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
+          { key: 'lift', label: 'Δ Net EV vs. tüm', align: 'right', render: function (r) { return signed(r.net - allStats.net, 1); } }
+        ],
+        rows: [
+          { scope: 'Tüm ' + App.fmtNum(n) + ' sinyal', ...allStats, lift: 0 },
+          { scope: 'En düşük skorlu %10 hariç', ...lift10, lift: lift10.net - allStats.net },
+          { scope: 'En düşük skorlu %20 hariç', ...lift20, lift: lift20.net - allStats.net }
+        ],
+        rowKey: function (r) { return r.scope; }, defaultSort: 'net', defaultDir: 'desc', pageSize: 10,
+        emptyTitle: 'Veri yok', emptyMsg: 'OOF kazanç tablosu hesaplanamadı.',
       });
     }
 
+    /* ------------------------------------------------ predictions */
     /* ------------------------------------------------ predictions */
     function renderPredictions() {
       var preds = D.predictions || [];
