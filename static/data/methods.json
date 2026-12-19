@@ -54,13 +54,5 @@
     "avg_profit": 6.02,
     "total_profit": 6.02,
     "avg_duration_hours": 6.92
-  },
-  {
-    "method": null,
-    "count": 1,
-    "win_rate": 100.0,
-    "avg_profit": 4.0,
-    "total_profit": 4.0,
-    "avg_duration_hours": 23.65
   }
 ]
