@@ -69,8 +69,10 @@ def proxy_api(path):
     try:
         resp = requests.get(url, timeout=3.0)
         return Response(resp.content, status=resp.status_code, content_type=resp.headers.get('content-type', 'application/json'))
-    except Exception as e:
-        return jsonify({'error': str(e), 'status': 'offline'}), 503
+    except Exception:
+        # Log full details server-side only; never expose stack traces to clients.
+        app.logger.exception('Telemetry proxy request failed for path %s', path)
+        return jsonify({'error': 'upstream_unavailable', 'status': 'offline'}), 503
 
 
 @app.route('/')
