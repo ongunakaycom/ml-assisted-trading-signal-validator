@@ -486,7 +486,7 @@
     '<div class="app" id="app-shell">' +
       '<aside class="sidebar">' +
         '<div class="sidebar-head">' +
-          '<div class="sidebar-brand"><img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34"><div class="brand-text"><div class="brand-name">Signal Validator</div><div class="brand-tag">Spot Engine</div></div></div>' +
+          '<div class="sidebar-brand"><img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34"><div class="brand-text"><div class="brand-name">Signal Validator</div><div class="brand-tag">Trading Engine 1.0™</div></div></div>' +
         '</div>' +
         '<div class="ws-dropdown" title="Workspace">' +
           '<div class="ws-avatar">AI</div>' +
@@ -516,7 +516,7 @@
         '<header class="app-header">' +
           '<div class="header-title">' +
             '<span class="h-title" id="section-title">' + esc(navMeta(activeKey).label) + '</span>' +
-            '<span class="h-badge badge badge-accent"><span class="dot"></span>Coinbase Spot Engine</span>' +
+            '<span class="h-badge badge badge-accent"><span class="dot"></span>Trading Engine 1.0™</span>' +
           '</div>' +
           '<div class="header-tickers" id="header-tickers"></div>' +
           '<div class="header-right">' +
