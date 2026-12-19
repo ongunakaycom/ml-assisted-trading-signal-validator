@@ -20,11 +20,12 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=6">
+  <link rel="stylesheet" href="./static/css/style.css?v=8">
+  <link rel="preload" href="./static/js/app.js?v=12" as="script">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=11"></script>
+<script src="./static/js/app.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -35,17 +36,22 @@
     var mount = document.getElementById('perf-table');
     App.buildTable(mount, { columns: [{ key: 'month', label: 'Month', render: function () { return ''; } }], rows: [], loading: true });
     var rows = [];
-    try { rows = await App.fetchMapped('monthly.json'); } catch (e) { rows = []; }
-    App.buildTable(mount, {
-      columns: [
-        { key: 'month', label: 'Month', render: function (r) { return '<span class="cell-strong">' + App.esc(r.month) + '</span>'; } },
-        { key: 'count', label: 'Trades', align: 'center', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.count); } },
-        { key: 'win_rate', label: 'Win Rate', align: 'center', type: 'num', tnum: true, render: function (r) { return '<span class="' + (Number(r.win_rate) >= 80 ? 'text-positive' : '') + '">' + App.fmtPct(r.win_rate, 1) + '</span>'; } },
-        { key: 'total_profit', label: 'Total Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.total_profit) + '">' + App.fmtSigned(r.total_profit, 2) + '%</span>'; } },
-      ],
-      rows: rows, defaultSort: 'month', defaultDir: 'desc',
-      emptyTitle: 'No performance data', emptyMsg: 'Monthly breakdown appears once trades are realized.',
-    });
+    function render() {
+      App.buildTable(mount, {
+        columns: [
+          { key: 'month', label: 'Month', render: function (r) { return '<span class="cell-strong">' + App.esc(r.month) + '</span>'; } },
+          { key: 'count', label: 'Trades', align: 'center', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.count); } },
+          { key: 'win_rate', label: 'Win Rate', align: 'center', type: 'num', tnum: true, render: function (r) { return '<span class="' + (Number(r.win_rate) >= 80 ? 'text-positive' : '') + '">' + App.fmtPct(r.win_rate, 1) + '</span>'; } },
+          { key: 'total_profit', label: 'Total Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.total_profit) + '">' + App.fmtSigned(r.total_profit, 2) + '%</span>'; } },
+        ],
+        rows: rows, defaultSort: 'month', defaultDir: 'desc',
+        emptyTitle: 'No performance data', emptyMsg: 'Monthly breakdown appears once trades are realized.',
+      });
+    }
+    try {
+      rows = await App.fetchMapped('monthly.json', function (live) { if (live && live.length) { rows = live; render(); } });
+    } catch (e) { rows = []; }
+    render();
   });
 })();
 </script>

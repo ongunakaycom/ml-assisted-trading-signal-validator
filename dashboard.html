@@ -20,12 +20,14 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=6">
+  <link rel="stylesheet" href="./static/css/style.css?v=8">
+  <link rel="preload" href="./static/js/app.js?v=12" as="script">
+  <link rel="preload" href="./static/data/trades_realized.json" as="fetch" type="application/json" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
 
-<script src="./static/js/app.js?v=11"></script>
+<script src="./static/js/app.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -118,18 +120,24 @@
   }
 
   async function loadData(force) {
-    try {
-      var ov = await App.fetchMapped('overall.json');
-      DATA.overview = ov;
-    } catch (e) { DATA.overview = DATA.overview || {}; }
-    try {
-      var openRows = await App.fetchMapped('open_trades.json');
-      DATA.open = openRows || [];
-    } catch (e) { DATA.open = DATA.open || []; }
-    try {
-      DATA.closed = await App.fetchMapped('trades_realized.json');
-      DATA.closed = (DATA.closed || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
-    } catch (e) { DATA.closed = DATA.closed || []; }
+    var closedSig = DATA.closedSig || '';
+    function setClosed(rows) {
+      var sorted = (rows || []).slice().sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+      var sig = sorted.length + ':' + (sorted[0] && sorted[0].id) + ':' + (sorted.length ? sorted[sorted.length - 1].id : '');
+      if (sig === closedSig) return false;
+      closedSig = sig; DATA.closedSig = sig; DATA.closed = sorted;
+      return true;
+    }
+    var tasks = [
+      App.fetchMapped('overall.json').then(function (ov) { DATA.overview = ov || {}; }).catch(function () { DATA.overview = DATA.overview || {}; }),
+      App.fetchMapped('open_trades.json').then(function (openRows) { DATA.open = openRows || []; }).catch(function () { DATA.open = DATA.open || []; }),
+      App.fetchMapped('trades_realized.json', function (rows) {
+        if (rows && rows.length && setClosed(rows) && view.tab === 'closed') renderTable();
+      }).then(function (rows) {
+        setClosed(rows);
+      }).catch(function () { DATA.closed = DATA.closed || []; }),
+    ];
+    await Promise.all(tasks);
   }
 
   function renderKpis() {

@@ -21,7 +21,7 @@ def export(table, file_name, order_by=None, where=None, params=()):
     cur.execute(sql, params)
     rows = [dict(r) for r in cur.fetchall()]
     with open(os.path.join(OUT_DIR, file_name), 'w', encoding='utf-8') as f:
-        json.dump(rows, f, ensure_ascii=False, indent=2)
+        json.dump(rows, f, ensure_ascii=False, separators=(',', ':'))
     print(f'Exported {table} -> {file_name} ({len(rows)} rows)')
 
 
@@ -59,7 +59,7 @@ total = overall['total'] or 0
 wins = overall['wins'] or 0
 overall['win_rate'] = round(wins / total * 100, 1) if total else 0
 with open(os.path.join(OUT_DIR, 'overall.json'), 'w', encoding='utf-8') as f:
-    json.dump(overall, f, ensure_ascii=False, indent=2)
+    json.dump(overall, f, ensure_ascii=False, separators=(',', ':'))
 print('Exported overall.json')
 
 # Method stats (realized)
@@ -75,7 +75,7 @@ cur.execute('''
 ''')
 methods = [dict(r) for r in cur.fetchall()]
 with open(os.path.join(OUT_DIR, 'methods.json'), 'w', encoding='utf-8') as f:
-    json.dump(methods, f, ensure_ascii=False, indent=2)
+    json.dump(methods, f, ensure_ascii=False, separators=(',', ':'))
 print(f'Exported methods.json ({len(methods)} methods)')
 
 # Monthly stats (realized)
@@ -89,7 +89,7 @@ cur.execute('''
 ''')
 monthly = [dict(r) for r in cur.fetchall()]
 with open(os.path.join(OUT_DIR, 'monthly.json'), 'w', encoding='utf-8') as f:
-    json.dump(monthly, f, ensure_ascii=False, indent=2)
+    json.dump(monthly, f, ensure_ascii=False, separators=(',', ':'))
 print(f'Exported monthly.json ({len(monthly)} months)')
 
 # Symbol stats (realized)
@@ -108,7 +108,7 @@ symbols = [dict(r) for r in cur.fetchall()]
 for r in symbols:
     r['losses'] = r['losses'] or 0
 with open(os.path.join(OUT_DIR, 'symbols.json'), 'w', encoding='utf-8') as f:
-    json.dump(symbols, f, ensure_ascii=False, indent=2)
+    json.dump(symbols, f, ensure_ascii=False, separators=(',', ':'))
 print(f'Exported symbols.json ({len(symbols)} symbols)')
 
 # Counts for dashboard KPI cards
@@ -117,7 +117,7 @@ for t in ['open_trades', 'active_signals', 'blacklist']:
     cur.execute(f'SELECT COUNT(*) as n FROM {t}')
     counts[t] = cur.fetchone()['n']
 with open(os.path.join(OUT_DIR, 'counts.json'), 'w', encoding='utf-8') as f:
-    json.dump(counts, f, ensure_ascii=False, indent=2)
+    json.dump(counts, f, ensure_ascii=False, separators=(',', ':'))
 print(f'Exported counts.json: {counts}')
 
 # Check if columns exist in trades table for FIX 88E export enhancement
@@ -149,7 +149,7 @@ if os.path.exists(FUNNEL_DB_PATH):
         print(f"Could not read gate_funnel.db: {e}")
 
 with open(os.path.join(OUT_DIR, 'funnel.json'), 'w', encoding='utf-8') as f:
-    json.dump(funnel_data, f, ensure_ascii=False, indent=2)
+    json.dump(funnel_data, f, ensure_ascii=False, separators=(',', ':'))
 
 conn.close()
 print('Done.')

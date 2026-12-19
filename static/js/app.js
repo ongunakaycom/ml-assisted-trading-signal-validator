@@ -202,16 +202,74 @@
     }).catch(function (e) { if (timer) clearTimeout(timer); throw e; });
   }
 
-  function fetchSnapshot(name) {
-    return fetch(SNAPSHOT_BASE + '/' + name + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+  var _snapCache = {}, _snapInflight = {};
+  function fetchSnapshot(name, opts) {
+    opts = opts || {};
+    if (!opts.force && _snapCache[name]) return Promise.resolve(_snapCache[name]);
+    if (_snapInflight[name]) return _snapInflight[name];
+    var p = fetch(SNAPSHOT_BASE + '/' + name, {
+      credentials: 'include',
+      cache: opts.force ? 'reload' : 'no-cache',
+    }).then(function (r) {
       if (!r.ok) throw new Error('snapshot ' + r.status);
       return r.json();
+    }).then(function (d) {
+      _snapCache[name] = d;
+      delete _snapInflight[name];
+      return d;
+    }).catch(function (e) {
+      delete _snapInflight[name];
+      throw e;
     });
+    _snapInflight[name] = p;
+    return p;
+  }
+
+  function scheduleIdle(fn, timeout) {
+    if (typeof requestIdleCallback === 'function') {
+      return requestIdleCallback(fn, { timeout: timeout || 1500 });
+    }
+    return setTimeout(fn, 120);
   }
 
   // Map logical dataset -> live BFF data with snapshot fallback.
-  function fetchMapped(name) {
+  // Derived/heavy datasets use stale-while-revalidate: the compact static
+  // snapshot paints instantly, then live API data refreshes while idle.
+  var SWR_DATASETS = {
+    'methods.json': 1, 'monthly.json': 1, 'symbols.json': 1,
+    'trades_realized.json': 1, 'trades.json': 1,
+  };
+  function fetchMapped(name, onUpdate) {
+    if (SWR_DATASETS[name]) {
+      var livePromise = null;
+      function startLive() {
+        if (!livePromise) livePromise = liveFor(name);
+        return livePromise;
+      }
+      return fetchSnapshot(name).then(function (snap) {
+        scheduleIdle(function () {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          startLive().then(function (live) {
+            if (typeof onUpdate === 'function') onUpdate(live, name);
+          }).catch(function () { /* keep snapshot */ });
+        });
+        return snap;
+      }).catch(function () {
+        return startLive();
+      });
+    }
     return liveFor(name).catch(function () { return fetchSnapshot(name); });
+  }
+
+  var _prefetched = {};
+  function prefetchUrl(href) {
+    if (!href || _prefetched[href] || typeof document === 'undefined') return;
+    _prefetched[href] = true;
+    var l = document.createElement('link');
+    l.rel = 'prefetch';
+    l.as = 'document';
+    l.href = href;
+    document.head.appendChild(l);
   }
   function liveFor(name) {
     switch (name) {
@@ -376,57 +434,196 @@
   }
 
   /* --------------------------------------------------------------- table */
-  // config: { columns:[{key,label,align,type,render}], rows, emptyTitle, emptyMsg, loading }
+  // config: { columns:[{key,label,align,type,render}], rows, emptyTitle, emptyMsg, loading,
+  //           defaultSort, defaultDir, pageSize, detailRender, isExpanded,
+  //           toggleExpanded, rowKey, rowClass }
+  // Rows are rendered progressively in pageSize chunks (IntersectionObserver
+  // auto-loads the next chunk near the viewport, with a manual button fallback).
+  // Expandable details are inserted/removed in place without rebuilding the table.
   function buildTable(mount, config) {
     if (!mount) return;
+    if (typeof mount._tblCleanup === 'function') {
+      try { mount._tblCleanup(); } catch (e) { /* ignore */ }
+      mount._tblCleanup = null;
+    }
     var columns = config.columns || [];
-    var rows = config.rows || [];
+    var allRows = config.rows || [];
     if (config.loading) { mount.innerHTML = skeletonTable(columns.length); return; }
-    if (!rows.length) {
+    if (!allRows.length) {
       mount.innerHTML = emptyState(config.emptyTitle || 'No data yet', config.emptyMsg || 'Nothing to show here for the current view.');
       return;
     }
-    var sortKey = config.defaultSort || null, sortDir = config.defaultDir || 'desc';
-    function sorted(arr) {
-      if (!sortKey) return arr;
-      var col = columns.filter(function (c) { return c.key === sortKey; })[0];
+
+    var pageSize = Math.max(10, config.pageSize || 60);
+    var defaultSort = config.defaultSort || null;
+    var sortState = mount._tblSort;
+    if (!sortState || sortState._default !== defaultSort) {
+      sortState = mount._tblSort = {
+        key: defaultSort,
+        dir: config.defaultDir || 'desc',
+        _default: defaultSort,
+      };
+    }
+    var sortKey = sortState.key, sortDir = sortState.dir;
+    var rendered = 0, sorted = [], rowsByKey = {};
+    var detailCount = columns.length;
+    var table = null, tbody = null, moreWrap = null, statusEl = null, sentinelEl = null;
+    var observer = null, loadingChunk = false;
+
+    function sortRows(arr) {
+      if (!sortKey) return arr.slice();
+      var col = null;
+      for (var ci = 0; ci < columns.length; ci++) {
+        if (columns[ci].key === sortKey) { col = columns[ci]; break; }
+      }
       var type = col ? col.type : 'str';
       return arr.slice().sort(function (a, b) {
         var av = a[sortKey], bv = b[sortKey];
-        if (type === 'num') { av = num(av) == null ? -Infinity : num(av); bv = num(bv) == null ? -Infinity : num(bv); return sortDir === 'asc' ? av - bv : bv - av; }
-        if (type === 'date') { av = new Date(String(av || '')).getTime() || 0; bv = new Date(String(bv || '')).getTime() || 0; return sortDir === 'asc' ? av - bv : bv - av; }
-        av = String(av || '').toLowerCase(); bv = String(bv || '').toLowerCase();
+        if (type === 'num') {
+          av = num(av) == null ? -Infinity : num(av);
+          bv = num(bv) == null ? -Infinity : num(bv);
+          return sortDir === 'asc' ? av - bv : bv - av;
+        }
+        if (type === 'date') {
+          var ad = parseUtcDate(av), bd = parseUtcDate(bv);
+          av = ad ? ad.getTime() : 0;
+          bv = bd ? bd.getTime() : 0;
+          return sortDir === 'asc' ? av - bv : bv - av;
+        }
+        av = String(av || '').toLowerCase();
+        bv = String(bv || '').toLowerCase();
         return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
       });
     }
-    function render() {
-      var thead = columns.map(function (c) {
+
+    function keyFor(r, i) {
+      return config.rowKey ? String(config.rowKey(r, i)) : (r.id != null ? String(r.id) : String(i));
+    }
+    function renderRowHtml(r, idx) {
+      var key = keyFor(r, idx);
+      rowsByKey[key] = r;
+      var main = '<tr data-row-key="' + esc(key) + '"' + (config.rowClass ? ' class="' + esc(config.rowClass(r)) + '"' : '') + '>' + columns.map(function (c) {
+        return '<td class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' ' + (c.tnum ? 'tnum' : '') + '">' + c.render(r) + '</td>';
+      }).join('') + '</tr>';
+      if (config.detailRender && config.isExpanded && config.isExpanded(r)) {
+        main += '<tr class="row-detail"><td colspan="' + detailCount + '">' + config.detailRender(r) + '</td></tr>';
+      }
+      return main;
+    }
+    function renderHead() {
+      return columns.map(function (c) {
         var sortable = c.sortable !== false;
         var ind = sortable && c.key === sortKey ? (sortDir === 'asc' ? '↑' : '↓') : '';
         return '<th class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + (sortable ? ' sortable' : '') + '"' +
           (sortable ? ' data-key="' + esc(c.key) + '"' : '') + '>' +
           esc(c.label) + (sortable ? '<span class="sort-ind">' + ind + '</span>' : '') + '</th>';
       }).join('');
-      var body = sorted(rows).map(function (r) {
-        var main = '<tr' + (config.rowClass ? ' class="' + esc(config.rowClass(r)) + '"' : '') + '>' + columns.map(function (c) {
-          return '<td class="' + (c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : '') + ' ' + (c.tnum ? 'tnum' : '') + '">' + c.render(r) + '</td>';
-        }).join('') + '</tr>';
-        if (config.detailRender && config.isExpanded && config.isExpanded(r)) {
-          main += '<tr class="row-detail"><td colspan="' + columns.length + '">' + config.detailRender(r) + '</td></tr>';
-        }
-        return main;
-      }).join('');
-      mount.innerHTML = '<div class="table-scroll"><table class="data"><thead><tr>' + thead + '</tr></thead><tbody>' + body + '</tbody></table></div>';
-      mount.querySelectorAll('th.sortable').forEach(function (th) {
-        th.addEventListener('click', function () {
-          var k = th.getAttribute('data-key');
-          if (k === sortKey) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-          else { sortKey = k; sortDir = 'desc'; }
-          render();
-        });
-      });
     }
-    render();
+    function buildShell() {
+      mount.innerHTML = '<div class="table-scroll"><table class="data"><thead><tr>' + renderHead() + '</tr></thead><tbody></tbody></table></div>' +
+        '<div class="table-more" hidden><span class="tm-status"></span><button type="button" class="btn btn-ghost btn-sm tm-more">Show more</button><div class="tm-sentinel" aria-hidden="true"></div></div>';
+      table = mount.querySelector('table.data');
+      tbody = mount.querySelector('tbody');
+      moreWrap = mount.querySelector('.table-more');
+      statusEl = mount.querySelector('.tm-status');
+      sentinelEl = mount.querySelector('.tm-sentinel');
+      table.addEventListener('click', onTableClick);
+      mount.querySelector('.tm-more').addEventListener('click', function () { appendChunk(); });
+      if (typeof IntersectionObserver !== 'undefined' && sentinelEl) {
+        observer = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) { appendChunk(); break; }
+          }
+        }, { root: null, rootMargin: '400px 0px' });
+        observer.observe(sentinelEl);
+      }
+    }
+    function onTableClick(e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      var th = target.closest('th.sortable');
+      if (th) {
+        var k = th.getAttribute('data-key');
+        if (k === sortKey) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+        else { sortKey = k; sortDir = 'desc'; }
+        mount._tblSort = { key: sortKey, dir: sortDir, _default: defaultSort };
+        rebuild();
+        return;
+      }
+      var btn = target.closest('.row-expand');
+      if (!btn) return;
+      var tr = btn.closest('tr');
+      if (!tr || !config.detailRender) return;
+      var key = btn.getAttribute('data-key') || tr.getAttribute('data-row-key');
+      var row = rowsByKey[tr.getAttribute('data-row-key')];
+      if (!row) return;
+      var next = tr.nextElementSibling;
+      var isOpen = !!(next && next.classList && next.classList.contains('row-detail'));
+      var open = !isOpen;
+      if (config.toggleExpanded) {
+        var res = config.toggleExpanded(key, row, open);
+        if (res === false) open = false;
+        else if (res === true) open = true;
+      }
+      if (open && !isOpen) {
+        tr.insertAdjacentHTML('afterend', '<tr class="row-detail"><td colspan="' + detailCount + '">' + config.detailRender(row) + '</td></tr>');
+      } else if (!open && isOpen) {
+        next.parentNode.removeChild(next);
+      }
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = open ? '▾' : '▸';
+      btn.title = open ? 'Hide details' : 'Show all data';
+    }
+    function appendChunk() {
+      if (loadingChunk || rendered >= sorted.length) return;
+      loadingChunk = true;
+      var work = function () {
+        var end = Math.min(sorted.length, rendered + pageSize);
+        var html = '';
+        for (var i = rendered; i < end; i++) html += renderRowHtml(sorted[i], i);
+        if (html) tbody.insertAdjacentHTML('beforeend', html);
+        rendered = end;
+        loadingChunk = false;
+        updateMore();
+      };
+      // Yield a frame so scrolling / typing stays smooth between chunks.
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(work);
+      else work();
+    }
+    function updateMore() {
+      if (!moreWrap) return;
+      var left = sorted.length - rendered;
+      if (sorted.length <= pageSize) { moreWrap.hidden = true; return; }
+      moreWrap.hidden = false;
+      var btn = moreWrap.querySelector('.tm-more');
+      if (left <= 0) {
+        btn.hidden = true;
+        statusEl.textContent = 'All ' + fmtNum(sorted.length) + ' rows loaded';
+        if (observer) { observer.disconnect(); observer = null; }
+      } else {
+        btn.hidden = false;
+        btn.textContent = 'Show ' + fmtNum(Math.min(pageSize, left)) + ' more';
+        statusEl.textContent = 'Showing ' + fmtNum(rendered) + ' of ' + fmtNum(sorted.length) + ' rows';
+      }
+    }
+    function rebuild() {
+      if (observer) { observer.disconnect(); observer = null; }
+      sorted = sortRows(allRows);
+      rowsByKey = {};
+      rendered = 0;
+      buildShell();
+      var end = Math.min(sorted.length, pageSize);
+      var html = '';
+      for (var i = 0; i < end; i++) html += renderRowHtml(sorted[i], i);
+      tbody.insertAdjacentHTML('beforeend', html);
+      rendered = end;
+      updateMore();
+    }
+    mount._tblCleanup = function () {
+      if (observer) { observer.disconnect(); observer = null; }
+      if (table) table.removeEventListener('click', onTableClick);
+    };
+    rebuild();
   }
   function skeletonTable(cols) {
     var head = '<tr>' + Array(cols).fill('<th>&nbsp;</th>').join('') + '</tr>';
@@ -557,8 +754,12 @@
       else shell.classList.toggle('sidebar-collapsed');
     });
     // Mobile: avatar? use collapse btn as toggle too
+    // Nav prefetch on intent (hover / focus) so next page HTML is warm.
     document.querySelectorAll('[data-nav]').forEach(function (b) {
-      b.addEventListener('click', function () { location.href = './' + b.getAttribute('data-nav'); });
+      var href = b.getAttribute('data-nav');
+      b.addEventListener('click', function () { location.href = './' + href; });
+      b.addEventListener('mouseenter', function () { prefetchUrl('./' + href); });
+      b.addEventListener('focus', function () { prefetchUrl('./' + href); });
     });
     // Mobile nav open via live badge? Provide tap on brand for small screens
     var brand = document.querySelector('.sidebar-brand');
@@ -654,7 +855,9 @@
     checkSession: checkSession, login: login, register: register, resendVerification: resendVerification,
     logout: logout, user: user, doLogout: doLogout,
     // data
-    fetchLive: fetchLive, fetchMapped: fetchMapped, liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
+    fetchLive: fetchLive, fetchMapped: fetchMapped, fetchSnapshot: fetchSnapshot,
+    liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
+    prefetchUrl: prefetchUrl, scheduleIdle: scheduleIdle,
     // format
     esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
     fmtDate: fmtDate, parseUtcDate: parseUtcDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,

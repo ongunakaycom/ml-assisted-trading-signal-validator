@@ -20,11 +20,13 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=7">
+  <link rel="stylesheet" href="./static/css/style.css?v=8">
+  <link rel="preload" href="./static/js/app.js?v=12" as="script">
+  <link rel="preload" href="./static/data/trades_realized.json" as="fetch" type="application/json" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=11"></script>
+<script src="./static/js/app.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -108,14 +110,32 @@
         '<div id="trades-table"></div>' +
       '</div>';
 
-    try { all = await App.fetchMapped('trades_realized.json'); } catch (e) { all = []; }
-    all = (all || []).slice().sort(function (a, b) {
-      return String(b.date || b.opened_at || '').localeCompare(String(a.date || a.opened_at || ''));
-    });
+    var allSig = '';
+    function rebuildAll(rows) {
+      var sortedRows = (rows || []).slice().sort(function (a, b) {
+        return String(b.date || b.opened_at || '').localeCompare(String(a.date || a.opened_at || ''));
+      });
+      var sig = sortedRows.length + ':' + (sortedRows[0] && sortedRows[0].id) + ':' +
+        (sortedRows.length ? sortedRows[sortedRows.length - 1].id : '');
+      if (sig === allSig) return false;
+      allSig = sig;
+      all = sortedRows;
+      var methods = Array.from(new Set(all.map(function (t) { return t.method; }).filter(Boolean))).sort();
+      var msel = document.getElementById('f-method');
+      var prev = msel.value;
+      msel.innerHTML = '<option value="">All gates</option>' + methods.map(function (m) {
+        return '<option value="' + App.esc(m) + '">' + App.esc(m) + '</option>';
+      }).join('');
+      if (prev && methods.indexOf(prev) >= 0) msel.value = prev;
+      return true;
+    }
 
-    var methods = Array.from(new Set(all.map(function (t) { return t.method; }).filter(Boolean))).sort();
-    var msel = document.getElementById('f-method');
-    methods.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = m; msel.appendChild(o); });
+    try {
+      var firstRows = await App.fetchMapped('trades_realized.json', function (liveRows) {
+        if (liveRows && liveRows.length && rebuildAll(liveRows)) apply();
+      });
+      if (firstRows) rebuildAll(firstRows);
+    } catch (e) { /* keep empty state */ }
 
     function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
     function numOrNull(id) { var v = val(id); if (v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
@@ -221,17 +241,34 @@
         defaultDir: 'desc',
         emptyTitle: 'No trades match',
         emptyMsg: 'Adjust the filters to see more results.',
+        rowKey: keyOf,
         isExpanded: function (r) { return !!expanded[keyOf(r)]; },
+        toggleExpanded: function (k, r, open) {
+          if (open) expanded[k] = true; else delete expanded[k];
+          return open;
+        },
         detailRender: detailHtml
       });
     }
 
+    var debounceTimer = null;
+    function scheduleApply() {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(function () { debounceTimer = null; apply(); }, 120);
+    }
     var filterIds = ['f-sym', 'f-status', 'f-method', 'f-session', 'f-outcome', 'f-risk', 'f-minconf', 'f-minimb', 'f-minwhale', 'f-prepump', 'f-breakout', 'f-from', 'f-to'];
     filterIds.forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) { el.addEventListener('input', apply); el.addEventListener('change', apply); }
+      if (!el) return;
+      if (el.tagName === 'SELECT' || el.type === 'date') {
+        el.addEventListener('change', apply);
+      } else {
+        el.addEventListener('input', scheduleApply);
+        el.addEventListener('change', apply);
+      }
     });
     document.getElementById('reset-filters').addEventListener('click', function () {
+      if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
       filterIds.forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
       apply();
     });
@@ -248,13 +285,6 @@
       this.classList.toggle('btn-soft', showAdvancedCols);
       this.classList.toggle('btn-ghost', !showAdvancedCols);
       this.textContent = showAdvancedCols ? 'Core columns' : 'More columns';
-      apply();
-    });
-    document.getElementById('trades-table').addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('.row-expand') : null;
-      if (!btn) return;
-      var k = btn.getAttribute('data-key');
-      if (expanded[k]) delete expanded[k]; else expanded[k] = true;
       apply();
     });
     document.getElementById('export-btn').addEventListener('click', function () {

@@ -291,7 +291,6 @@ img { max-width: 100%; display: block; }
   padding: 14px 16px; border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(37, 99, 235, 0.16);
   box-shadow: 0 10px 30px rgba(37, 99, 235, 0.10);
-  backdrop-filter: blur(8px);
 }
 [data-theme="dark"] .preview-card { background: rgba(20, 30, 48, 0.7); border-color: rgba(79,140,255,0.18); }
 .preview-card .coin {
@@ -454,8 +453,8 @@ img { max-width: 100%; display: block; }
 .app-header {
   height: var(--header-h); flex: none; position: sticky; top: 0; z-index: 30;
   display: flex; align-items: center; gap: 16px; padding: 0 22px;
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-  backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
 }
 .header-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .header-title .h-title { font-size: var(--fs-md); font-weight: 800; white-space: nowrap; }
@@ -588,8 +587,13 @@ img { max-width: 100%; display: block; }
 
 /* Table */
 .table-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); overflow: hidden; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 table.data { width: 100%; border-collapse: collapse; font-size: var(--fs-base); }
+.table-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border-hairline); position: relative; }
+.table-more[hidden] { display: none; }
+.table-more .tm-status { font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.table-more .tm-more[hidden] { display: none; }
+.table-more .tm-sentinel { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none; }
 table.data thead th {
   position: sticky; top: 0; background: var(--bg-surface);
   padding: 12px 16px; text-align: left; font-size: var(--fs-xs); font-weight: 700;
