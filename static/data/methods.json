@@ -17,11 +17,11 @@
   },
   {
     "method": "GATE_1_WIND_HUNTER",
-    "count": 19,
+    "count": 18,
     "win_rate": 100.0,
     "avg_profit": 4.09,
-    "total_profit": 77.64,
-    "avg_duration_hours": 39.54
+    "total_profit": 73.64,
+    "avg_duration_hours": 41.7
   },
   {
     "method": "Unknown",
