@@ -698,9 +698,9 @@
 
   function renderShell(activeKey) {
     var u = state.user || {};
-    var nav = NAV.map(function (n) {
+    var nav = NAV.map(function (n, idx) {
       var active = n.key === activeKey ? 'active' : '';
-      return '<button class="nav-item ' + active + '" data-nav="' + n.href + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
+      return '<button class="nav-item ' + active + '" data-nav-index="' + idx + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
     }).join('');
 
     return '' +
@@ -778,12 +778,14 @@
       else shell.classList.toggle('sidebar-collapsed');
     });
     // Mobile: avatar? use collapse btn as toggle too
-    // Nav prefetch on intent (hover / focus) so next page HTML is warm.
-    document.querySelectorAll('[data-nav]').forEach(function (b) {
-      var href = b.getAttribute('data-nav');
-      b.addEventListener('click', function () { location.href = './' + href; });
-      b.addEventListener('mouseenter', function () { prefetchUrl('./' + href); });
-      b.addEventListener('focus', function () { prefetchUrl('./' + href); });
+    // Nav targets come from the static NAV allowlist, never from DOM text.
+    document.querySelectorAll('.nav-item[data-nav-index]').forEach(function (b) {
+      var navIndex = Number(b.getAttribute('data-nav-index'));
+      if (!isFinite(navIndex) || Math.floor(navIndex) !== navIndex || navIndex < 0 || navIndex >= NAV.length) return;
+      var target = './' + NAV[navIndex].href;
+      b.addEventListener('click', function () { location.href = target; });
+      b.addEventListener('mouseenter', function () { prefetchUrl(target); });
+      b.addEventListener('focus', function () { prefetchUrl(target); });
     });
     // Mobile nav open via live badge? Provide tap on brand for small screens
     var brand = document.querySelector('.sidebar-brand');
