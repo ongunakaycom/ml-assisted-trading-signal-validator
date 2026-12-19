@@ -49,11 +49,11 @@
   },
   {
     "method": null,
-    "count": 8,
+    "count": 4,
     "win_rate": 0.0,
-    "avg_profit": -2.23,
-    "total_profit": -17.84,
-    "avg_duration_hours": 12.97
+    "avg_profit": -1.65,
+    "total_profit": -6.6,
+    "avg_duration_hours": 19.55
   },
   {
     "method": "GATE_5_INSTITUTIONAL_ORDER_FLOW",

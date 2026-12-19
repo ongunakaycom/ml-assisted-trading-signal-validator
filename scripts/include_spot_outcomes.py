@@ -41,6 +41,16 @@ REALIZED_MAP = {
 }
 CANCELLED = {"cancelled", "canceled", "cancel"}
 
+# Bot test signals that hit the temporary test stop-loss. The live Coinbase
+# bot runs WITHOUT a stop-loss, so these are not real outcomes and must never
+# be imported as realized losses (all four are Coinbase Advanced Spot).
+EXCLUDED_TEST = {
+    ("VVV/USDC", "2026-11-24 06:12:56"),
+    ("NEAR/USDC", "2026-11-23 18:02:31"),
+    ("PENGU/USDC", "2026-10-05 21:03:01"),
+    ("AURORA/USDC", "2026-10-05 20:52:27"),
+}
+
 
 def fnum(v):
     if v is None:
@@ -149,6 +159,13 @@ def main():
             continue
 
         if key not in REALIZED_MAP:
+            continue
+        if (symbol, date) in EXCLUDED_TEST:
+            # Test stop-loss trade: remove it if a previous run imported it.
+            if existing:
+                cur.execute("DELETE FROM trades WHERE id=?", (existing["id"],))
+                cur.execute("DELETE FROM signal_intel WHERE trade_id=?",
+                            (existing["id"],))
             continue
         status, outcome = REALIZED_MAP[key]
 

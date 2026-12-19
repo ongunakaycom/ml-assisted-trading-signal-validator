@@ -180,16 +180,6 @@
     "last_trade": "2026-07-08 20:56:14"
   },
   {
-    "symbol": "NEAR",
-    "total": 12,
-    "wins": 11,
-    "losses": 1,
-    "win_rate": 91.7,
-    "avg_profit": 1.93,
-    "total_profit": 23.11,
-    "last_trade": "2026-11-23 18:02:31"
-  },
-  {
     "symbol": "STRK",
     "total": 11,
     "wins": 11,
@@ -208,6 +198,16 @@
     "avg_profit": 3.19,
     "total_profit": 35.13,
     "last_trade": "2026-10-15 18:22:55"
+  },
+  {
+    "symbol": "NEAR",
+    "total": 11,
+    "wins": 11,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 2.5,
+    "total_profit": 27.55,
+    "last_trade": "2026-10-06 16:01:41"
   },
   {
     "symbol": "HYPE",
@@ -360,16 +360,6 @@
     "last_trade": "2026-09-21 17:15:11"
   },
   {
-    "symbol": "VVV",
-    "total": 6,
-    "wins": 5,
-    "losses": 1,
-    "win_rate": 83.3,
-    "avg_profit": 2.95,
-    "total_profit": 17.72,
-    "last_trade": "2026-12-18 09:31:59"
-  },
-  {
     "symbol": "PENDLE",
     "total": 6,
     "wins": 6,
@@ -418,6 +408,16 @@
     "avg_profit": 2.7,
     "total_profit": 16.23,
     "last_trade": "2026-10-04 22:26:41"
+  },
+  {
+    "symbol": "VVV",
+    "total": 5,
+    "wins": 5,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 4.44,
+    "total_profit": 22.22,
+    "last_trade": "2026-12-18 09:31:59"
   },
   {
     "symbol": "UNI",
@@ -880,16 +880,6 @@
     "last_trade": "2026-09-02 08:20:30"
   },
   {
-    "symbol": "PENGU",
-    "total": 2,
-    "wins": 1,
-    "losses": 1,
-    "win_rate": 50.0,
-    "avg_profit": 1.58,
-    "total_profit": 3.15,
-    "last_trade": "2026-10-05 21:03:01"
-  },
-  {
     "symbol": "PARTI",
     "total": 2,
     "wins": 2,
@@ -1210,6 +1200,16 @@
     "last_trade": "2026-08-28 03:22:20"
   },
   {
+    "symbol": "PENGU",
+    "total": 1,
+    "wins": 1,
+    "losses": 0,
+    "win_rate": 100.0,
+    "avg_profit": 3.95,
+    "total_profit": 3.95,
+    "last_trade": "2026-08-30 07:37:05"
+  },
+  {
     "symbol": "NIGHT",
     "total": 1,
     "wins": 1,
@@ -1508,16 +1508,6 @@
     "avg_profit": 1.46,
     "total_profit": 1.46,
     "last_trade": "2026-07-03 17:31:02"
-  },
-  {
-    "symbol": "AURORA",
-    "total": 1,
-    "wins": 0,
-    "losses": 1,
-    "win_rate": 0.0,
-    "avg_profit": -1.5,
-    "total_profit": -1.5,
-    "last_trade": "2026-10-05 20:52:27"
   },
   {
     "symbol": "ARX",
