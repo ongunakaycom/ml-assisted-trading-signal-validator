@@ -209,7 +209,7 @@ def load_data() -> tuple[pd.DataFrame, dict]:
     df["exchange_group"] = np.where(ex.str.contains("binance"), "Binance",
                             np.where(ex.str.contains("coinbase"), "Coinbase", "Other"))
     df["method_norm"] = df["method"].map(_clean_cat)
-    df["risk_norm"] = df["risk_level"].map(_clean_cat).str.upper()
+    df["risk_norm"] = df["risk_level"].map(_clean_cat).str.upper().replace({"UNKNOWN": "MODERATE"})
     df["stage_norm"] = df["stage"].map(_clean_cat)
     df["ai_status_norm"] = df["ai_status"].map(_clean_cat).str.upper()
     df["symbol"] = df["base_symbol"].fillna("").astype(str).str.upper()
@@ -219,7 +219,8 @@ def load_data() -> tuple[pd.DataFrame, dict]:
 
     for col in ("confidence", "imbalance_pct", "gate_score", "pre_pump", "breakout",
                 "whale_methods_passed", "whale_methods_total", "order_flow_imbalance_score",
-                "volume_24h", "change_24h_pct", "amount_pct", "rr_ratio", "target_pct"):
+                "volume_24h", "change_24h_pct", "amount_pct", "rr_ratio", "target_pct",
+                "duration_hours"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     # Missingness indicators (missingness itself carries signal here).
@@ -271,7 +272,7 @@ def build_preprocessor() -> ColumnTransformer:
         ("scale", StandardScaler()),
     ])
     categorical = Pipeline([
-        ("impute", SimpleImputer(strategy="constant", fill_value="Unknown")),
+        ("impute", SimpleImputer(strategy="constant", fill_value="Moderate")),
         ("onehot", OneHotEncoder(handle_unknown="ignore", min_frequency=8, sparse_output=False)),
     ])
     return ColumnTransformer([
@@ -523,6 +524,154 @@ def run_group_cv(df: pd.DataFrame, specs: dict) -> tuple[dict, dict, dict]:
     return {"oof": oof, "comparison": comparison, "folds": per_fold, "models": fitted_fold_models}
 
 
+def purged_walk_forward(df: pd.DataFrame, specs: dict, n_splits: int = 5, embargo_hours: float = 24.0) -> dict:
+    """Purged walk-forward validation over chronological blocks.
+
+    Realized trades are sorted by (date, id) and split into n_splits contiguous
+    chronological blocks. Each block serves once as validation; everything
+    earlier is training with two leakage guards:
+
+    * Purge — training rows whose close time (opened_at + duration_hours) falls
+      at/after the validation block's start are removed. Their win/loss label is
+      settled inside (or after) the validation window, so keeping them would
+      leak outcome information into training.
+    * Embargo — training rows opened within embargo_hours before validation start
+      are also dropped (run-up information).
+
+    Returns per-fold metrics plus aggregate OOF metrics across folds and the
+    number of purged training rows per fold. Zero Cancelled rows enter any
+    window (load_data() hard-excludes non win/loss rows).
+    """
+    sub = df.sort_values(["date_dt", "id"]).reset_index(drop=True)
+    n = len(sub)
+    if n_splits < 2 or n < n_splits * 2:
+        return {"error": "insufficient rows for purged walk-forward", "n": int(n)}
+    embargo = pd.Timedelta(hours=embargo_hours)
+    edges = np.linspace(0, n, n_splits + 1).astype(int)
+    close_at = sub["date_dt"] + pd.to_timedelta(sub["duration_hours"], unit="h")
+    oof = {key: np.zeros(n, dtype=float) for key in specs}
+    oof_mask = np.zeros(n, dtype=bool)
+    folds = []
+    for fi in range(n_splits):
+        va_start, va_end = int(edges[fi]), int(edges[fi + 1])
+        val_start_time = sub.loc[va_start, "date_dt"]
+        # Training: rows before validation start, minus embargo + purge.
+        tr_mask = (sub["date_dt"] < val_start_time - embargo) & (close_at < val_start_time)
+        tr_idx = [i for i in range(n) if bool(tr_mask.iat[i])]
+        va_idx = list(range(va_start, va_end))
+        y_tr = sub["target"].to_numpy()[tr_idx]
+        n_classes = int(len(set(y_tr))) if len(y_tr) else 0
+        fold = {
+            "fold": fi + 1,
+            "train": int(len(tr_idx)),
+            "valid": int(len(va_idx)),
+            "purged_train_rows": int((~tr_mask & (sub["date_dt"] < val_start_time)).sum()),
+            "valid_from": str(sub.loc[va_start, "date"]),
+            "valid_to": str(sub.loc[va_end - 1, "date"]),
+            "skipped": False,
+        }
+        if len(tr_idx) < 10 or n_classes < 2:
+            fold["skipped"] = True
+            fold["skip_reason"] = f"train={len(tr_idx)}, classes={n_classes}"
+            folds.append(fold)
+            continue
+        X = sub[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
+        y = sub["target"].to_numpy()
+        for key, spec in specs.items():
+            clf = make_pipeline(spec["factory"])
+            clf.fit(X.iloc[tr_idx], y[tr_idx])
+            oof[key][va_idx] = take_positive_proba(clf, X.iloc[va_idx])
+            oof_mask[va_idx] = True
+        folds.append(fold)
+    comparison = []
+    y = sub["target"].to_numpy()
+    for key, spec in specs.items():
+        pred = oof[key]
+        mask = oof_mask
+        if int(mask.sum()) < 10:
+            continue
+        m = binary_metrics(y[mask], pred[mask])
+        m.update({"key": key, "label": spec["label"], "note": spec["note"]})
+        comparison.append(m)
+    comparison.sort(key=lambda m: (-(m["pr_auc_loss"] or 0), -(m["roc_auc"] or 0)))
+    return {
+        "mode": "purged_walk_forward",
+        "n_splits": n_splits,
+        "embargo_hours": embargo_hours,
+        "n_rows": int(n),
+        "folds": folds,
+        "comparison": comparison,
+    }
+
+
+def cross_sectional_timeblock_cv(df: pd.DataFrame, specs: dict, by: str = "week") -> dict:
+    """Cross-sectional grouped CV by calendar time block.
+
+    Groups realized trades by calendar week (or month) and uses each block as a
+    fold: train on all other blocks, test on the held-out block. This measures
+    stability of performance across time periods and exposes regime drift that
+    random fold assignment (StratifiedGroupKFold by symbol) can hide. A block is
+    skipped when training lacks both classes. Zero Cancelled rows enter any
+    window (load_data() hard-excludes non win/loss rows).
+    """
+    sub = df.sort_values(["date_dt", "id"]).reset_index(drop=True)
+    n = len(sub)
+    if by == "month":
+        blocks = sub["date_dt"].dt.to_period("M").astype(str)
+    else:
+        blocks = sub["date_dt"].dt.to_period("W").astype(str)
+    uniq = sorted(blocks.unique())
+    if len(uniq) < 2:
+        return {"error": "insufficient time blocks", "by": by, "n_blocks": int(len(uniq))}
+    X = sub[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
+    y = sub["target"].to_numpy()
+    oof = {key: np.zeros(n, dtype=float) for key in specs}
+    oof_mask = np.zeros(n, dtype=bool)
+    folds = []
+    for bi, block in enumerate(uniq):
+        va_idx = [i for i in range(n) if blocks.iat[i] == block]
+        tr_idx = [i for i in range(n) if blocks.iat[i] != block]
+        y_tr = y[tr_idx]
+        fold = {
+            "fold": bi + 1,
+            "block": block,
+            "train": int(len(tr_idx)),
+            "valid": int(len(va_idx)),
+            "valid_from": str(sub.loc[va_idx[0], "date"]),
+            "valid_to": str(sub.loc[va_idx[-1], "date"]),
+            "skipped": False,
+        }
+        if len(tr_idx) < 10 or int(len(set(y_tr))) < 2:
+            fold["skipped"] = True
+            fold["skip_reason"] = f"train={len(tr_idx)}, classes={int(len(set(y_tr)))}"
+            folds.append(fold)
+            continue
+        X = sub[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
+        for key, spec in specs.items():
+            clf = make_pipeline(spec["factory"])
+            clf.fit(X.iloc[tr_idx], y_tr)
+            oof[key][va_idx] = take_positive_proba(clf, X.iloc[va_idx])
+            oof_mask[va_idx] = True
+        folds.append(fold)
+    comparison = []
+    if int(oof_mask.sum()) >= 10:
+        for key, spec in specs.items():
+            pred = oof[key]
+            mask = oof_mask
+            m = binary_metrics(y[mask], pred[mask])
+            m.update({"key": key, "label": spec["label"], "note": spec["note"]})
+            comparison.append(m)
+        comparison.sort(key=lambda m: (-(m["pr_auc_loss"] or 0), -(m["roc_auc"] or 0)))
+    return {
+        "mode": "cross_sectional_timeblock",
+        "by": by,
+        "n_blocks": int(len(uniq)),
+        "n_rows": int(n),
+        "folds": folds,
+        "comparison": comparison,
+    }
+
+
 def permutation_importance_for_best(df, best_key, specs, fitted_models) -> list[dict]:
     """Average permutation importance (drop in loss PR-AUC) across OOF folds."""
     X = df[NUMERIC_FEATURES + CATEGORICAL_FEATURES].copy()
@@ -671,6 +820,102 @@ def build_segments(df: pd.DataFrame) -> list[dict]:
     ]
 
 
+def feature_provenance_report(df: pd.DataFrame) -> list[dict]:
+    """Phase 0 feature-provenance audit.
+
+    Documents the source of every feature and verifies:
+      * target_pct / rr_ratio are derived strictly from signal-creation-time
+        fields (entry_price / tp_price / stop_loss_price parsed by
+        enrich_from_telegram.py before the trade executes) — zero Cornix
+        post-outcome leakage.
+      * Rolling / density / cooldown features use only past data: expanding
+        symbol history via shift(1)/cumcount/cumsum on rows strictly before the
+        current row, and two-pointer 24h windows ending just before the current
+        row (current row excluded).
+      * Zero Cancelled rows enter any window: load_data() hard-excludes
+        non win/loss rows via WHERE outcome IN ('win', 'loss').
+      * duration_hours is carried only for purged walk-forward label-embargo
+        bookkeeping and is NOT a model feature.
+    """
+    report = []
+
+    def entry(feature: str, source: str, derivation: str, check: str) -> None:
+        report.append({
+            "feature": feature,
+            "source": source,
+            "derivation": derivation,
+            "leakage_check": check,
+        })
+
+    entry(
+        "target",
+        "outcome",
+        "1 if outcome == 'win' (TP_HIT / All Targets Achieved), 0 if 'loss' (SL_HIT).",
+        "The realized outcome itself; no post-trade fields used as inputs.",
+    )
+    entry(
+        "target_pct",
+        "tp_price, entry_price",
+        "(tp_price - entry_price) / entry_price * 100, computed at signal creation time by enrich_from_telegram.py from the Telegram signal text before the trade executes.",
+        "Signal-creation-time fields only; no outcome-derived input.",
+    )
+    entry(
+        "rr_ratio",
+        "tp_price, entry_price, stop_loss_price",
+        "(tp_price - entry_price) / (entry_price - stop_loss_price), computed at signal creation time.",
+        "Signal-creation-time fields only; no outcome-derived input.",
+    )
+    entry(
+        "hour, day_of_week, is_weekend",
+        "date (signal timestamp)",
+        "Extracted from the signal's opened_at timestamp.",
+        "Pre-trade timestamp only.",
+    )
+    entry(
+        "exchange_group, method_norm, stage_norm, ai_status_norm, session_fill, symbol",
+        "signal metadata",
+        "Categorical fields parsed from the Telegram signal at creation time and normalized via _clean_cat.",
+        "Signal-creation-time fields only.",
+    )
+    entry(
+        "confidence, imbalance_pct, gate_score, volume_24h, change_24h_pct, amount_pct, pre_pump, breakout, order_flow_imbalance_score",
+        "signal metadata",
+        "Numeric signal metadata / microstructure flags captured at creation time; *_missing flags record absent values.",
+        "Signal-creation-time fields only; no post-trade input.",
+    )
+    entry(
+        "prior_count, prior_win_rate, prior_win_rate_smoothed",
+        "symbol history (past rows only)",
+        "Expanding statistics over previous signals of the same symbol using grp.shift(1), cumcount and cumsum on rows strictly before the current row (ordered by date_dt, id).",
+        "Backward-looking only; the current row never contributes to its own feature.",
+    )
+    entry(
+        "hours_since_prev_same_symbol",
+        "symbol history",
+        "Time delta to the previous same-symbol signal via grp['date_dt'].shift(1).",
+        "Backward-looking only.",
+    )
+    entry(
+        "signals_last_24h, same_symbol_last_24h",
+        "timestamp index",
+        "Two-pointer 24h window [t - 86400s, t) over sorted timestamps, ending just before the current row; the current row is excluded from its own window.",
+        "Backward-looking density/cooldown; no outcome input. Cancelled rows never present (hard-excluded upstream in load_data()).",
+    )
+    entry(
+        "risk_norm",
+        "risk_level",
+        "risk_level parsed from the signal text at creation (regex 'Risk Level: ...'); defaults to 'MODERATE' when absent; uppercased with UNKNOWN -> MODERATE normalization.",
+        "Signal-creation-time field only.",
+    )
+    entry(
+        "duration_hours",
+        "signal metadata",
+        "Expected trade duration in hours, a creation-time field. Carried only for purged walk-forward label-embargo bookkeeping (close_at = opened_at + duration).",
+        "NOT a model feature — absent from NUMERIC_FEATURES and CATEGORICAL_FEATURES.",
+    )
+    return report
+
+
 def build_insights(df: pd.DataFrame, comparison: list[dict], best_label: str, temporal: dict, importance: list[dict], ablation: dict) -> list[str]:
     out = []
     n = len(df)
@@ -742,6 +987,12 @@ def main() -> None:
     importance = permutation_importance_for_best(df, best_key, specs, cv["models"])
     temporal = temporal_binance_backtest(df, specs[best_key])
 
+    # Phase 2 validation hardening: purged walk-forward CV (purge train rows whose
+    # close time overlaps the validation window, plus embargo) and cross-sectional
+    # time-block CV (calendar-week grouped folds) as robustness checks.
+    purged = purged_walk_forward(df, specs, n_splits=5, embargo_hours=24.0)
+    timeblock = cross_sectional_timeblock_cv(df, specs, by="week")
+
     # Robustness checks: (a) Binance-only OOF (both classes present, exchange
     # constant) and (b) full-data OOF with exchange masked out.
     binance_df = df[df["exchange_group"] == "Binance"].reset_index(drop=True)
@@ -751,6 +1002,8 @@ def main() -> None:
         "best_model": best_label,
         "binance_only": subset_group_cv(binance_df, specs[best_key]["factory"]),
         "no_exchange": subset_group_cv(no_exch_df, specs[best_key]["factory"]),
+        "purged_walk_forward": purged,
+        "timeblock_weekly": timeblock,
     }
 
     predictions = []
@@ -764,6 +1017,7 @@ def main() -> None:
             "outcome": str(row["outcome"]),
             "profit_pct": round(float(profit[i]), 2) if pd.notna(profit[i]) else None,
             "prob": round(float(best_oof[i]), 4),
+            "duration_hours": round(float(row["duration_hours"]), 2) if pd.notna(row["duration_hours"]) else None,
         })
 
     payload = {
@@ -772,7 +1026,7 @@ def main() -> None:
             **meta,
             "target": "outcome == 'win' (TP_HIT / All Targets Achieved) vs 'loss' (SL_HIT)",
             "excluded": "Cancelled / ignored_test / ignored_futures rows are excluded.",
-            "validation": f"StratifiedGroupKFold {len(cv['folds'])} folds grouped by base symbol; sigmoid-calibrated probabilities.",
+            "validation": f"StratifiedGroupKFold {len(cv['folds'])} folds grouped by base symbol; purged walk-forward ({purged['n_splits']} folds, {purged['embargo_hours']}h embargo) and cross-sectional weekly time-block CV ({timeblock['n_blocks']} blocks) as robustness variants; sigmoid-calibrated probabilities.",
             "models": len(comparison),
             "features": len(NUMERIC_FEATURES + CATEGORICAL_FEATURES),
             "best_model": best_key,
@@ -806,6 +1060,7 @@ def main() -> None:
         "temporal_backtest": temporal,
         "data_quality": coverage_table(df),
         "segments": build_segments(df),
+        "feature_provenance": feature_provenance_report(df),
         "predictions": predictions,
     }
 

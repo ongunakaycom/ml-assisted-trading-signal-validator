@@ -149,6 +149,11 @@ def parse_signal(mid, posted, t):
         rk = re.search(r'Risk Level:\s*(LOW|MEDIUM|MODERATE|HIGH|EXTREME)', t, re.I)
         if rk:
             sig['risk_level'] = rk.group(1).upper()
+    if sig['risk_level'] is None:
+        sig['risk_level'] = 'MODERATE'
+    # Canonical risk set is LOW / MODERATE / HIGH: normalize legacy MEDIUM to MODERATE.
+    if sig['risk_level'] == 'MEDIUM':
+        sig['risk_level'] = 'MODERATE'
     sig['volume_24h'] = fnum((re.search(r'Volume 24h:\s*\$?(' + NUM + ')', t) or [None, None])[1])
     sig['change_24h_pct'] = fnum((re.search(r'24h Change:\s*([+-]?[\d.]+)%', t) or [None, None])[1])
     if sig['tp_price'] and not sig['target_pct'] and sig['entry_price']:

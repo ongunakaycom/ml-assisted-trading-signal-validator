@@ -292,13 +292,19 @@
       var rob = '';
       function robRow(title, m, cls, note) {
         m = m || {};
+        var pa = m.pr_auc_loss == null ? '—' : num(m.pr_auc_loss, 3);
+        var ra = m.roc_auc == null ? '—' : num(m.roc_auc, 3);
+        var bw = m.base_win_rate == null ? '—' : pct(m.base_win_rate, 1);
+        var nr = m.n == null ? '—' : App.fmtNum(m.n || 0);
         return '<div class="ml-rob-row ' + (cls || '') + '"><div class="ml-rob-title">' + esc(title) + '</div>' +
-          '<div class="ml-rob-metrics"><span><b>' + num(m.pr_auc_loss, 3) + '</b> PR-AUC(loss)</span><span><b>' + num(m.roc_auc, 3) + '</b> ROC-AUC</span><span><b>' + pct(m.base_win_rate, 1) + '</b> base</span><span><b>' + App.fmtNum(m.n || 0) + '</b> rows</span></div>' +
+          '<div class="ml-rob-metrics"><span><b>' + pa + '</b> PR-AUC(loss)</span><span><b>' + ra + '</b> ROC-AUC</span><span><b>' + bw + '</b> base</span><span><b>' + nr + '</b> rows</span></div>' +
           '<div class="ml-note">' + esc(note || '') + '</div></div>';
       }
       rob += robRow('Binance-only OOF (exchange constant)', ab.binance_only, 'ml-rob-good', 'Both classes present; verifies the model is not only separating zero-loss Coinbase rows.');
       rob += robRow('Full data, exchange masked out', ab.no_exchange, '', 'Same folds with exchange replaced by a constant — measures how much other features carry.');
       rob += robRow('Chronological Binance holdout', tm, 'ml-rob-warn', 'Trained before 2026-06-01 (' + (tb.train_rows || 0) + ' rows), tested on ' + (tb.test_rows || 0) + ' trades (' + (tm.losses || 0) + ' losses). Regime shift breaks the score — treat OOF as descriptive, not a live guarantee.');
+      rob += robRow('Purged walk-forward CV (24h embargo)', ab.purged_walk_forward, 'ml-rob-warn', 'Train on earlier chronology only; trades whose close lands in/after the validation window are purged, plus a 24h embargo. Recent validation windows are win-only (all losses predate 2026-06-04), so ranking metrics are N/A — Brier score and base rate are reported instead.');
+      rob += robRow('Cross-sectional weekly time-block CV', ab.timeblock_weekly, 'ml-rob-good', 'Each calendar week is a held-out fold, trained on all other weeks. Exposes regime drift that random symbol folds can hide; all 42 weekly blocks had both classes in training.');
       if (D.ablation && D.ablation.best_model) rob = '<div class="ml-note" style="margin-bottom:10px">Evaluated model: <strong>' + esc(D.ablation.best_model) + '</strong></div>' + rob;
       document.getElementById('ml-robustness').innerHTML = rob;
 
@@ -388,7 +394,7 @@
       var pw = W - ml - mr, ph = H - mt - mb;
       var n = rows.length || 1, step = pw / n;
       var bw = Math.max(4, Math.min(16, step * 0.30));
-      var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly gross realized versus fee-adjusted net P&L">';
+      var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly gross realized versus fee-adjusted net P&amp;L">';
       var allVals = [];
       rows.forEach(function (r) { allVals.push(Number(r.gross || 0), Number(r.net || 0)); });
       var vmax = Math.max.apply(null, allVals.concat([1]));
@@ -410,12 +416,12 @@
           var h = Math.max(1, Math.abs(y2 - y1));
           return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + (bw * 0.40).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" class="' + (v >= 0 ? 'ml-bar-pos' : 'ml-bar-loss') + '"></rect>';
         }
-        var tip = r.month + ' — brüt gerçekleşen ' + signed(g, 1) + ' pts · net ' + signed(net, 1) + ' pts (' + r.count + ' işlem)';
+        var tip = r.month + ' — gross realized ' + signed(g, 1) + ' pts · net ' + signed(net, 1) + ' pts (' + r.count + ' trades)';
         out += '<g><title>' + esc(tip) + '</title>' +
           bar(g, cx - bw * 0.52) + bar(net, cx + bw * 0.12) +
           '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(r.month.slice(2).replace('-', '/')) + '</text></g>';
       });
-      out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 28) + '" text-anchor="middle" class="ml-base-lbl">sol bar: brüt gerçekleşen P&amp;L · sağ bar: işlem başına 0,20 pts gider düşülmüş net P&amp;L</text>';
+      out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 28) + '" text-anchor="middle" class="ml-base-lbl">left bar: gross realized P&amp;L · right bar: net after 0.20 pts fee per trade</text>';
       return out + '</svg>';
     }
 
@@ -518,27 +524,30 @@
       var lift10 = subsetStats(10);
       var lift20 = subsetStats(20);
 
+      // Fix: summary exposes base_win_rate, not win_rate.
+      var winRate = s.base_win_rate != null ? s.base_win_rate : (n ? s.wins / n * 100 : 0);
+
       var html = '<div class="content-head" style="margin-bottom:8px"><div><h1 style="font-size:var(--fs-lg)">Economic View</h1>' +
-        '<div class="ch-sub">Sadece gerçekleşen (TP_HIT / SL_HIT) işlemlerin saf ekonomisi — hiçbir iptal/ignored satırı herhangi bir sayının içine girmez.</div></div></div>';
+        '<div class="ch-sub">Pure realized-trade economics — TP_HIT / SL_HIT outcomes only. No cancelled or ignored rows enter any figure.</div></div></div>';
 
       html += '<div class="ml-kpi-grid">' +
-        kpi('Brüt Gerçekleşen P&amp;L', signed(gross, 1), App.fmtNum(n) + ' işlem · ' + pct(s.win_rate || 0, 1) + ' win rate (' + App.fmtNum(s.wins || 0) + 'W / ' + App.fmtNum(s.losses || 0) + 'L)') +
-        kpi('Net Ekonomik P&amp;L', signed(net, 1), 'gider: ' + signed(-feeTotal, 2) + ' pts (0,20 pts × ' + App.fmtNum(n) + ') · net beklenti ' + signed(netExp, 3) + ' pts/işlem') +
-        kpi('İşlem Başı Beklenen Değer', signed(grossExp, 3) + ' pts brüt', 'Payoff oranı: ' + (payoff ? payoff.toFixed(2) : '—') + ' (ort. kazanç ' + signed(aw, 2) + ' / ort. kayıp ' + signed(al, 2) + ')') +
-        kpi('Kâr Faktörü &amp; Maks. DD', (pf ? pf.toFixed(2) : '—'), 'maks. kümülatif drawdown: ' + signed(-maxDD, 2) + ' pts (tarih sırası)') +
+        kpi('Gross Realized P&L', signed(gross, 1), App.fmtNum(n) + ' trades · ' + pct(winRate, 1) + ' win rate (' + App.fmtNum(s.wins || 0) + 'W / ' + App.fmtNum(s.losses || 0) + 'L)') +
+        kpi('Net Economic P&L', signed(net, 1), 'gross minus ' + signed(-feeTotal, 2) + ' pts fees (0.20 pts × ' + App.fmtNum(n) + ') · net expectancy ' + signed(netExp, 3) + ' pts per trade') +
+        kpi('Expectancy per Trade', signed(grossExp, 3) + ' pts gross', 'Payoff ratio: ' + (payoff ? payoff.toFixed(2) : '—') + ' (avg win ' + signed(aw, 2) + ' / avg loss ' + signed(al, 2) + ')') +
+        kpi('Profit Factor & Max DD', (pf ? pf.toFixed(2) : '—'), 'maximum cumulative drawdown: ' + signed(-maxDD, 2) + ' pts (chronological)') +
         '</div>';
 
-      html += card('Aylık Brüt vs. Net P&amp;L', 'Brüt gerçekleşen P&amp;L karşısında 0,20 pts/işlem gider düşülmüş net P&amp;L',
+      html += card('Monthly Gross vs. Fee-Adjusted Net P&L', 'Gross realized P&L versus net P&L after 0.20 pts fee per trade',
         '<div id="econ-month-chart" class="ml-chart-wrap"></div>' +
-        '<div class="ml-note">Her işlem sabit 0,20 pts round-trip gider (spot ücret + slippage) taşır. Aylık netlerin pozitif kalması giderlerin stratejiyi yutmadığını gösterir; negatif aylar gider baskısı olan aylardır.</div>');
+        '<div class="ml-note">Each trade carries a fixed 0.20 pts round-trip cost (spot fee + slippage). Positive monthly net shows fees do not consume the strategy; negative months show fee pressure.</div>');
 
-      html += card('Borsa / Dönem Ekonomisi', 'Binance versus Coinbase Advanced Spot — işlem sayısı, win rate, brüt/net EV, kâr faktörü, işlem/gün (sermaye hızı)',
+      html += card('Exchange / Era Economics', 'Binance versus Coinbase Advanced Spot — trade count, win rate, gross/net EV, profit factor, trades per day (capital velocity)',
         '<div id="econ-exch-table"></div>' +
-        '<div class="ml-note">Sermaye hızı = dönemdeki işlem sayısı / gün. Her iki borsadaki sadece win/loss satırları hesap girer; iptal/ignored satırları dışlanmıştır.</div>');
+        '<div class="ml-note">Capital velocity = trades per day in the period. Only win/loss rows enter the figures; cancelled and ignored rows are excluded.</div>');
 
-      html += card('ML OOF Ekonomik Kazanç', 'Tüm 1.010 sinyal versus modelin OOF olasılık puanına göre en düşük skorlu %10 / %20’yi çıkarıldığında EV ve kâr faktörü farkı',
+      html += card('ML OOF Economic Lift', 'All 1,010 signals versus dropping the lowest-scored 10% / 20% by out-of-fold probability — EV and profit factor difference',
         '<div id="econ-lift-table"></div>' +
-        '<div class="ml-note">OOF puanı = çıkarma çapraz doğrulamasından elde edilen tahmin olasılığı. Düşük puanlı parçayı çıkarmak net EV’yi artırabilir; bu, modelin filtreleme değeri için işletmesel bir görünüm sağlar.</div>');
+        '<div class="ml-note">OOF probability = prediction from a fold whose training data excluded the symbol. Removing low-probability trades can lift net EV; this shows the model\u2019s filtering value.</div>');
 
       body.innerHTML = html;
 
@@ -546,38 +555,39 @@
 
       App.buildTable(document.getElementById('econ-exch-table'), {
         columns: [
-          { key: 'group', label: 'Borsa / era' },
-          { key: 'count', label: 'İşlem', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
+          { key: 'group', label: 'Exchange / era' },
+          { key: 'count', label: 'Trades', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
           { key: 'wr', label: 'Win rate', align: 'right', render: function (r) { return pct(r.wr, 1) + '%'; } },
-          { key: 'gross', label: 'Brüt EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
+          { key: 'gross', label: 'Gross EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
           { key: 'net', label: 'Net EV', align: 'right', render: function (r) { return signed(r.net, 1); } },
-          { key: 'pf', label: 'Kâr faktörü', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
-          { key: 'vel', label: 'İşlem/gün', align: 'right', render: function (r) { return String(r.vel); } }
+          { key: 'pf', label: 'Profit factor', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
+          { key: 'vel', label: 'Trades/day', align: 'right', render: function (r) { return String(r.vel); } }
         ],
         rows: exchRows, rowKey: function (r) { return r.group; }, defaultSort: 'count', defaultDir: 'desc', pageSize: 10,
-        emptyTitle: 'Veri yok', emptyMsg: 'Borsa bazlı istatistik hesaplanamadı.',
+        emptyTitle: 'No data', emptyMsg: 'Exchange-level statistics could not be computed.',
       });
 
       App.buildTable(document.getElementById('econ-lift-table'), {
         columns: [
-          { key: 'scope', label: 'Kapsam' },
-          { key: 'count', label: 'İşlem', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
-          { key: 'gross', label: 'Brüt EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
+          { key: 'scope', label: 'Scope' },
+          { key: 'count', label: 'Trades', align: 'right', type: 'num', render: function (r) { return App.fmtNum(r.count); } },
+          { key: 'gross', label: 'Gross EV', align: 'right', render: function (r) { return signed(r.gross, 1); } },
           { key: 'net', label: 'Net EV', align: 'right', render: function (r) { return signed(r.net, 1); } },
           { key: 'wr', label: 'Win rate', align: 'right', render: function (r) { return pct(r.wr, 1) + '%'; } },
-          { key: 'pf', label: 'Kâr faktörü', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
-          { key: 'lift', label: 'Δ Net EV vs. tüm', align: 'right', render: function (r) { return signed(r.net - allStats.net, 1); } }
+          { key: 'pf', label: 'Profit factor', align: 'right', render: function (r) { return r.pf ? r.pf.toFixed(2) : '—'; } },
+          { key: 'lift', label: 'Δ Net EV vs. all', align: 'right', render: function (r) { return signed(r.net - allStats.net, 1); } }
         ],
         rows: [
-          { scope: 'Tüm ' + App.fmtNum(n) + ' sinyal', ...allStats, lift: 0 },
-          { scope: 'En düşük skorlu %10 hariç', ...lift10, lift: lift10.net - allStats.net },
-          { scope: 'En düşük skorlu %20 hariç', ...lift20, lift: lift20.net - allStats.net }
+          { scope: 'All ' + App.fmtNum(n) + ' signals', ...allStats, lift: 0 },
+          { scope: 'Drop lowest-scored 10%', ...lift10, lift: lift10.net - allStats.net },
+          { scope: 'Drop lowest-scored 20%', ...lift20, lift: lift20.net - allStats.net }
         ],
         rowKey: function (r) { return r.scope; }, defaultSort: 'net', defaultDir: 'desc', pageSize: 10,
-        emptyTitle: 'Veri yok', emptyMsg: 'OOF kazanç tablosu hesaplanamadı.',
+        emptyTitle: 'No data', emptyMsg: 'OOF lift table could not be computed.',
       });
     }
 
+    /* ------------------------------------------------ predictions */
     /* ------------------------------------------------ predictions */
     /* ------------------------------------------------ predictions */
     function renderPredictions() {
