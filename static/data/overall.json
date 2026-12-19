@@ -1,8 +1,8 @@
 {
-  "total": 295,
-  "wins": 295,
-  "losses": 0,
-  "avg_profit": 3.68,
-  "total_profit": 1086.91,
-  "win_rate": 100.0
+  "total": 1018,
+  "wins": 899,
+  "losses": 119,
+  "avg_profit": 1.85,
+  "total_profit": 1885.79,
+  "win_rate": 88.3
 }
