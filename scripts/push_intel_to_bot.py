@@ -7,8 +7,12 @@ LIVE bot database on the Fly.io volume (coinbase-bot -> /app/data/trade_history.
 What it does on the remote DB (surgical, idempotent, re-runnable):
   1. Consistent sqlite backup -> /app/data/trade_history.db.bak_intel_<ts> (keeps last 2)
   2. ALTER TABLE trades ADD COLUMN for missing intel columns (additive only)
-  3. UPDATE trades SET <enrichment cols> WHERE id = ?  -- only non-null values;
-     NEVER touches bot-owned trading fields (status/outcome/prices/dates/symbol...)
+  3. UPDATE trades SET <enrichment cols> -- only non-null values; NEVER touches
+     bot-owned trading fields (status/outcome/prices/dates/symbol...). Rows are
+     matched HYBRID: by id when (symbol, day, entry_price) agree, else remapped
+     to a UNIQUE (symbol, day) match with agreeing entry, else skipped. This
+     keeps local-only rows from stamping a different remote trade that happens
+     to share the id (the two id spaces drift apart as both sides insert).
   4. CREATE TABLE IF NOT EXISTS signal_intel / trade_outcomes (+ unique index on
      message_id) and upserts the full parsed telegram corpus for the bot's own ML
 
@@ -89,20 +93,74 @@ for name, typ in P["intel_cols"]:
 con.commit()
 out["added_cols"] = added
 
-# 3) Surgical UPDATE by id -- never touches trading-state columns.
+# 3) Hybrid row matching. The local validator DB and the live bot DB insert
+#    new trades independently, so their id spaces drift apart: a payload id
+#    may point at a DIFFERENT remote trade. Rule: use the id only when
+#    (symbol, day, entry_price) agree; else remap to a UNIQUE (symbol, day)
+#    match with agreeing entry; else skip. A remote row is updated at most
+#    once (first claim wins), so duplicate local mirror rows can never
+#    overwrite an id-matched update.
+def norm(s):
+    return str(s or "").replace("/", "").upper()
+
+def entry_ok(a, b):
+    try:
+        if a is None or b is None:
+            return True
+        a, b = float(a), float(b)
+        return abs(a - b) <= 0.005 * max(abs(a), abs(b))
+    except (TypeError, ValueError):
+        return True
+
+rinfo = {r["id"]: r for r in (dict(x) for x in
+         c.execute("SELECT id, symbol, date, entry_price FROM trades"))}
+bykey = {}
+for r in rinfo.values():
+    bykey.setdefault((norm(r["symbol"]), str(r["date"])[:10]), []).append(r["id"])
+
+def rkey(rid):
+    r = rinfo[rid]
+    return (norm(r["symbol"]), str(r["date"])[:10])
+
+claimed, plan, pending = set(), [], []
+for r in P["trades"]:
+    rid = r.get("id")
+    key = (norm(r["symbol"]), str(r["date"])[:10])
+    if rid in rinfo and rid not in claimed and rkey(rid) == key \
+            and entry_ok(r.get("entry_price"), rinfo[rid]["entry_price"]):
+        claimed.add(rid)
+        plan.append((rid, r))
+    else:
+        pending.append((r, key, rid))
+
+remapped, skipped = [], []
+for r, key, rid in pending:
+    cands = [x for x in bykey.get(key, [])
+             if x not in claimed and entry_ok(r.get("entry_price"), rinfo[x]["entry_price"])]
+    if len(cands) == 1:
+        claimed.add(cands[0])
+        plan.append((cands[0], r))
+        remapped.append({"local_id": rid, "remote_id": cands[0]})
+    else:
+        skipped.append({"local_id": rid, "symbol": r["symbol"], "day": key[1],
+                        "reason": "id_conflict" if rid in rinfo else "no_unique_match",
+                        "candidates": len(cands)})
+
+out["payload_trades"] = len(P["trades"])
+out["mapped_by_id"] = len(plan) - len(remapped)
+out["mapped_by_symbol_day"] = len(remapped)
+out["remapped"] = remapped
+out["skipped_total"] = len(skipped)
+out["skipped"] = skipped[:10]
+out["remote_trades"] = len(rinfo)
+out["remote_max_id"] = max(rinfo) if rinfo else 0
+
 writable = [x for x in (P["shared_cols"] + [n for n, _ in P["intel_cols"]])
             if x in cols and x not in P["forbidden"]]
-ids = [r["id"] for r in P["trades"]]
-have = {r[0] for r in c.execute("SELECT id FROM trades")}
-out["payload_trades"] = len(ids)
-out["payload_ids_missing_remote"] = len([i for i in ids if i not in have])
-out["remote_trades"], out["remote_max_id"] = c.execute(
-    "SELECT COUNT(*), COALESCE(MAX(id), 0) FROM trades").fetchone()
-
 updated = 0
 B = 100
-for i in range(0, len(P["trades"]), B):
-    for r in P["trades"][i:i + B]:
+for i in range(0, len(plan), B):
+    for rid, r in plan[i:i + B]:
         sets, vals = [], []
         for col in writable:
             v = r.get(col)
@@ -110,7 +168,7 @@ for i in range(0, len(P["trades"]), B):
                 sets.append(col + " = ?")
                 vals.append(v)
         if sets:
-            vals.append(r["id"])
+            vals.append(rid)
             c.execute("UPDATE trades SET " + ", ".join(sets) + " WHERE id = ?", vals)
             updated += max(c.rowcount, 0)
     con.commit()
@@ -163,11 +221,14 @@ def build_payload():
     intel = [(x, "INTEGER" if local_cols[x].startswith("INT") else local_cols[x])
              for x in INTEL_COLS if x in local_cols]
 
-    sel = ["id"] + shared + [n for n, _ in intel]
+    # symbol/date/entry_price travel in the payload for match-only purposes;
+    # they are in FORBIDDEN so the applier never writes them back.
+    enrich_cols = shared + [n for n, _ in intel]
+    sel = ["id", "symbol", "date", "entry_price"] + enrich_cols
     trades = []
     for r in c.execute("SELECT %s FROM trades" % ",".join(sel)):
         d = dict(r)
-        if any(d.get(x) is not None for x in sel[1:]):
+        if any(d.get(x) is not None for x in enrich_cols):
             trades.append(d)
 
     tables = {}
