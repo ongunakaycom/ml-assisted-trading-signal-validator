@@ -384,7 +384,7 @@
     var map = {};
     trades.forEach(function (t) {
       if (!isReal(t)) return;
-      var k = t.method || 'Unknown';
+      var k = t.method || 'Whale';
       if (!map[k]) map[k] = { method: k, count: 0, wins: 0, total_profit: 0 };
       map[k].count++; if (isWin(t)) map[k].wins++;
       map[k].total_profit += Number(t.profit_pct) || 0;

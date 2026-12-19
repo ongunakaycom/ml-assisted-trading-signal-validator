@@ -213,7 +213,7 @@ def main():
                     status, direction, entry_price, tp1_price, stop_loss_price,
                     profit_pct, duration, duration_hours, filled_pct, outcome,
                     raw_status, created_at)
-                   VALUES (?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,'Whale',?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (date, symbol, clean_symbol(symbol), base_symbol(symbol), ex,
                  status, direction, entry, tp1 if tp1 is not None else 0.0,
                  sl if sl is not None else 0.0, profit if profit is not None else 0.0,
