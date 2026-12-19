@@ -48,19 +48,19 @@
     "avg_duration_hours": 103.75
   },
   {
-    "method": null,
-    "count": 3,
-    "win_rate": 66.7,
-    "avg_profit": 1.83,
-    "total_profit": 5.5,
-    "avg_duration_hours": 20.88
-  },
-  {
     "method": "GATE_5_INSTITUTIONAL_ORDER_FLOW",
     "count": 1,
     "win_rate": 100.0,
     "avg_profit": 6.02,
     "total_profit": 6.02,
     "avg_duration_hours": 6.92
+  },
+  {
+    "method": null,
+    "count": 1,
+    "win_rate": 100.0,
+    "avg_profit": 4.0,
+    "total_profit": 4.0,
+    "avg_duration_hours": 23.65
   }
 ]
