@@ -610,7 +610,10 @@ table.data tbody tr:hover td { background: var(--bg-subtle); }
 table.data .cell-strong { color: var(--text-primary); font-weight: 700; }
 .sym-badge { display: inline-flex; align-items: center; gap: 9px; }
 .sym-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 0.62rem; font-weight: 800; color: #fff; flex: none; }
-.exch-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 700; }
+.exch-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.exch-badge.exch-binance { background: rgba(240, 185, 11, 0.16); color: #9a6b00; }
+.exch-badge.exch-coinbase { background: var(--accent-primary-soft); color: var(--accent-primary); }
+[data-theme="dark"] .exch-badge.exch-binance { color: #f5c542; }
 
 /* Skeleton + empty */
 .skeleton { background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-surface) 37%, var(--bg-subtle) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: 6px; height: 12px; }

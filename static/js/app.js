@@ -117,6 +117,29 @@
     return '<span class="badge badge-neutral">' + esc(o) + '</span>';
   }
 
+  /* ------------------------------------------------------------- exchange */
+  function exchangeKind(ex) {
+    var s = String(ex || '').toLowerCase();
+    if (!s) return '';
+    if (s.indexOf('binance') >= 0) return 'binance';
+    if (s.indexOf('coinbase') >= 0) return 'coinbase';
+    return 'other';
+  }
+  function exchangeLabel(ex) {
+    var k = exchangeKind(ex);
+    if (k === 'binance') return 'Binance Spot';
+    if (k === 'coinbase') return 'Coinbase Advanced Spot';
+    return ex == null || ex === '' ? '—' : String(ex);
+  }
+  function exchangeBadge(ex) {
+    var k = exchangeKind(ex);
+    var full = exchangeLabel(ex);
+    if (k === 'binance') return '<span class="exch-badge exch-binance" title="' + esc(full) + '">◆ Binance</span>';
+    if (k === 'coinbase') return '<span class="exch-badge exch-coinbase" title="' + esc(full) + '">◈ Coinbase</span>';
+    if (!k) return '<span class="exch-badge">—</span>';
+    return '<span class="exch-badge" title="' + esc(full) + '">' + esc(full) + '</span>';
+  }
+
   /* --------------------------------------------------------------- theme */
   function getTheme() { try { return localStorage.getItem('msv_theme') || 'light'; } catch (e) { return 'light'; } }
   function applyTheme(t) {
@@ -334,6 +357,7 @@
       : status === 'OPEN' ? 'open' : '');
     return {
       id: t.id, date: t.date || t.created_at || '', symbol: t.symbol || t.base_symbol || '',
+      exchange: t.exchange || '',
       opened_at: t.opened_at || t.date || t.created_at || '',
       closed_at: t.closed_at || t.date || t.created_at || '',
       base_symbol: t.base_symbol || baseSymbol(t.symbol || ''), method: t.method || '',
@@ -864,6 +888,7 @@
     baseSymbol: baseSymbol, symIcon: symIcon, symColor: symColor,
     // badges
     badgeStatus: badgeStatus, badgeOutcome: badgeOutcome,
+    exchangeKind: exchangeKind, exchangeLabel: exchangeLabel, exchangeBadge: exchangeBadge,
     // data transforms
     normalizeTrade: normalizeTrade, aggregateMethods: aggregateMethods, aggregateMonthly: aggregateMonthly,
     aggregateSymbols: aggregateSymbols,

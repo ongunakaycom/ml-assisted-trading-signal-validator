@@ -20,13 +20,13 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=8">
-  <link rel="preload" href="./static/js/app.js?v=12" as="script">
+  <link rel="stylesheet" href="./static/css/style.css?v=9">
+  <link rel="preload" href="./static/js/app.js?v=13" as="script">
   <link rel="preload" href="./static/data/trades_realized.json" as="fetch" type="application/json" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=12"></script>
+<script src="./static/js/app.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -52,6 +52,7 @@
   function detailHtml(r) {
     var items = [
       ['Trade ID', dash(r.id)],
+      ['Exchange', App.exchangeLabel(r.exchange)],
       ['Signal UTC', dash(r.signal_utc)],
       ['Session', dash(r.session)],
       ['Gate Score', r.gate_score != null ? (r.gate_score + '/' + (r.gate_score_max || 100)) : '—'],
@@ -95,6 +96,7 @@
           '<span class="toolbar-note" id="trade-summary"></span>' +
         '</div>' +
         '<div class="adv-filters hidden" id="adv-filters">' +
+          '<div class="adv-field"><label for="f-exchange">Exchange</label><select class="input" id="f-exchange"><option value="">All exchanges</option><option value="binance">Binance Spot</option><option value="coinbase">Coinbase Advanced Spot</option></select></div>' +
           '<div class="adv-field"><label for="f-session">Session</label><select class="input" id="f-session"><option value="">All sessions</option><option>ASIAN</option><option>EUROPEAN</option><option>US</option><option>PACIFIC</option><option>OVERLAP</option></select></div>' +
           '<div class="adv-field"><label for="f-outcome">Outcome</label><select class="input" id="f-outcome"><option value="">All outcomes</option><option value="win">Win</option><option value="loss">Loss</option></select></div>' +
           '<div class="adv-field"><label for="f-risk">Risk Level</label><select class="input" id="f-risk"><option value="">All risk levels</option><option>LOW</option><option>MEDIUM</option><option>MODERATE</option><option>HIGH</option><option>EXTREME</option></select></div>' +
@@ -144,6 +146,7 @@
       var sym = val('f-sym').toUpperCase();
       var st = val('f-status').toUpperCase();
       var me = val('f-method');
+      var ex = val('f-exchange');
       var sess = val('f-session').toUpperCase();
       var oc = val('f-outcome').toLowerCase();
       var risk = val('f-risk').toUpperCase();
@@ -158,6 +161,7 @@
         if (sym && String(t.symbol || '').toUpperCase().indexOf(sym) < 0) return false;
         if (st && String(t.status || '').toUpperCase() !== st) return false;
         if (me && String(t.method || '') !== me) return false;
+        if (ex && App.exchangeKind(t.exchange) !== ex) return false;
         if (sess && String(t.session || '').toUpperCase() !== sess) return false;
         if (oc && String(t.outcome || '').toLowerCase() !== oc) return false;
         if (risk && String(t.risk_level || '').toUpperCase() !== risk) return false;
@@ -191,6 +195,7 @@
             return '<span title="' + App.esc(tip) + '">' + App.fmtDate(dt) + '</span>';
           } },
         { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+        { key: 'exchange', label: 'Exchange', render: function (r) { return App.exchangeBadge(r.exchange); } },
         { key: 'method', label: 'Gate', render: function (r) {
             var tip = [];
             if (r.session) tip.push('Session: ' + r.session);
@@ -256,7 +261,7 @@
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(function () { debounceTimer = null; apply(); }, 120);
     }
-    var filterIds = ['f-sym', 'f-status', 'f-method', 'f-session', 'f-outcome', 'f-risk', 'f-minconf', 'f-minimb', 'f-minwhale', 'f-prepump', 'f-breakout', 'f-from', 'f-to'];
+    var filterIds = ['f-sym', 'f-status', 'f-method', 'f-exchange', 'f-session', 'f-outcome', 'f-risk', 'f-minconf', 'f-minimb', 'f-minwhale', 'f-prepump', 'f-breakout', 'f-from', 'f-to'];
     filterIds.forEach(function (id) {
       var el = document.getElementById(id);
       if (!el) return;
@@ -288,7 +293,7 @@
       apply();
     });
     document.getElementById('export-btn').addEventListener('click', function () {
-      var cols = ['id', 'date', 'symbol', 'method', 'session', 'gate_score', 'gate_score_max', 'status', 'outcome',
+      var cols = ['id', 'date', 'symbol', 'exchange', 'method', 'session', 'gate_score', 'gate_score_max', 'status', 'outcome',
         'entry_price', 'tp1_price', 'profit_pct', 'duration', 'duration_hours', 'confidence', 'imbalance_pct',
         'pre_pump', 'breakout', 'whale_methods_passed', 'whale_methods_total', 'order_flow_imbalance_score',
         'volume_24h', 'change_24h_pct', 'risk_level', 'amount_pct', 'rr_ratio', 'target_pct', 'ai_status',

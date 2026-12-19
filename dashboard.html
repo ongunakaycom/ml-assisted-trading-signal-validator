@@ -20,20 +20,20 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=8">
-  <link rel="preload" href="./static/js/app.js?v=12" as="script">
+  <link rel="stylesheet" href="./static/css/style.css?v=9">
+  <link rel="preload" href="./static/js/app.js?v=13" as="script">
   <link rel="preload" href="./static/data/trades_realized.json" as="fetch" type="application/json" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
 
-<script src="./static/js/app.js?v=12"></script>
+<script src="./static/js/app.js?v=13"></script>
 <script>
 (function () {
   'use strict';
 
   var DATA = { open: [], closed: [], overview: null };
-  var view = { tab: 'open', search: '', range: 'all', statuses: {}, filtersOpen: true };
+  var view = { tab: 'open', search: '', range: 'all', statuses: {}, exchanges: { binance: true, coinbase: true }, filtersOpen: true };
 
   App.boot('overview', async function render(content) {
     content.innerHTML = '' +
@@ -70,7 +70,8 @@
             '<button data-range="24h">24h</button><button data-range="7d">7d</button><button data-range="30d">30d</button><button data-range="all" class="active">All</button>' +
           '</div></div>' +
           '<div class="filter-group"><div class="fg-label">Exchanges</div>' +
-            '<label class="check"><input type="checkbox" checked disabled> Coinbase Advanced Spot</label></div>' +
+            '<label class="check"><input type="checkbox" class="exch-filter" value="binance" checked> Binance Spot</label>' +
+            '<label class="check"><input type="checkbox" class="exch-filter" value="coinbase" checked> Coinbase Advanced Spot</label></div>' +
           '<div class="filter-group"><div class="fg-label">Gate / Status</div>' +
             '<label class="check"><input type="checkbox" class="status-filter" value="TP_HIT" checked> TP Hit</label>' +
             '<label class="check"><input type="checkbox" class="status-filter" value="SL_HIT" checked> SL Hit</label>' +
@@ -113,6 +114,10 @@
     document.querySelectorAll('.status-filter').forEach(function (c) {
       view.statuses[c.value] = c.checked;
       c.addEventListener('change', function () { view.statuses[c.value] = c.checked; renderTable(); });
+    });
+    document.querySelectorAll('.exch-filter').forEach(function (c) {
+      view.exchanges[c.value] = c.checked;
+      c.addEventListener('change', function () { view.exchanges[c.value] = c.checked; renderTable(); });
     });
     var panel = document.getElementById('filter-panel');
     document.getElementById('filter-toggle').addEventListener('click', function () { panel.classList.toggle('collapsed'); });
@@ -174,17 +179,27 @@
 
     // Compute BOTH filtered result sets up front so both tab counters stay in
     // sync on every render, regardless of which tab is currently active.
+    function exchangeAllowed(ex) {
+      var kind = App.exchangeKind(ex);
+      if (!kind) return true;
+      if (kind === 'other') return true;
+      return view.exchanges[kind] !== false;
+    }
+
     var openRows = DATA.open.filter(function (t) {
-      return !view.search || String(t.symbol || '').toUpperCase().indexOf(view.search) >= 0;
+      if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
+      if (!exchangeAllowed(t.exchange)) return false;
+      return true;
     }).map(function (t) {
       var entry = Number(t.entry_price || 0), tp = t.tp_price != null ? Number(t.tp_price) : null;
       var tpPct = tp && entry ? ((tp - entry) / entry) * 100 : null;
-      return { symbol: t.symbol, entry: entry, confidence: t.confidence, tpPct: tpPct, date: t.date || t.added_at || '', ai: t.ai_reasoning || t.reason || '' };
+      return { symbol: t.symbol, exchange: t.exchange || '', entry: entry, confidence: t.confidence, tpPct: tpPct, date: t.date || t.added_at || '', ai: t.ai_reasoning || t.reason || '' };
     });
 
     var closedRows = DATA.closed.filter(function (t) {
       if (view.search && String(t.symbol || '').toUpperCase().indexOf(view.search) < 0) return false;
       if (!withinRange(t.date)) return false;
+      if (!exchangeAllowed(t.exchange)) return false;
       var st = String(t.status || '').toUpperCase();
       if (view.statuses[st] === false) return false;
       return true;
@@ -200,7 +215,7 @@
       rows = openRows;
       columns = [
         { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
-        { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
+        { key: 'exch', label: 'Exchange', render: function (r) { return App.exchangeBadge(r.exchange); } },
         { key: 'entry', label: 'Price', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry); } },
         { key: 'confidence', label: 'Confidence', align: 'center', type: 'num', tnum: true, render: function (r) { return r.confidence == null ? '—' : App.esc(r.confidence) + '%'; } },
         { key: 'tpPct', label: 'Target', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tpPct == null ? '—' : '<span class="text-positive">' + App.fmtSigned(r.tpPct, 2) + '%</span>'; } },
@@ -210,7 +225,7 @@
       rows = closedRows;
       columns = [
         { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
-        { key: 'exch', label: 'Exchange', render: function () { return '<span class="exch-badge">◈ Coinbase</span>'; } },
+        { key: 'exch', label: 'Exchange', render: function (r) { return App.exchangeBadge(r.exchange); } },
         { key: 'entry_price', label: 'Price', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
         { key: 'profit_pct', label: 'PnL %', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + App.fmtSigned(r.profit_pct, 2) + '%</span>'; } },
         { key: 'status', label: 'Status', render: function (r) { return App.badgeStatus(r.status); } },

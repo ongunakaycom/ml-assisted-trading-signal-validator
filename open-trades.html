@@ -20,12 +20,12 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=8">
-  <link rel="preload" href="./static/js/app.js?v=12" as="script">
+  <link rel="stylesheet" href="./static/css/style.css?v=9">
+  <link rel="preload" href="./static/js/app.js?v=13" as="script">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=12"></script>
+<script src="./static/js/app.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -47,6 +47,7 @@
       App.buildTable(mount, {
         columns: [
           { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+          { key: 'exchange', label: 'Exchange', render: function (r) { return App.exchangeBadge(r.exchange); } },
           { key: 'entry_price', label: 'Entry', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtPrice(r.entry_price); } },
           { key: 'tp_price', label: 'Target', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tp_price == null ? '—' : App.fmtPrice(r.tp_price); } },
           { key: 'tpPct', label: 'Target %', align: 'right', type: 'num', tnum: true, render: function (r) { return r.tpPct == null ? '—' : '<span class="text-positive">' + App.fmtSigned(r.tpPct, 2) + '%</span>'; } },
