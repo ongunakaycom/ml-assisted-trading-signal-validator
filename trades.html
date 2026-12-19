@@ -41,10 +41,33 @@
     if (v == null || v === '') return '—';
     var n = Number(v);
     if (!isFinite(n)) return '—';
-    if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
-    if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
-    if (n >= 1e3) return '$' + (n / 1e3).toFixed(2) + 'K';
-    return '$' + n.toFixed(2);
+    if (n === 0) return '0.00 USDC';
+    var a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B USDC';
+    if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M USDC';
+    if (a >= 1e3) return (n / 1e3).toFixed(2) + 'K USDC';
+    // fall through to price-style formatting
+    var s;
+    if (a >= 100) {
+      s = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    } else if (a >= 1) {
+      s = n.toFixed(4);
+      var p = s.split('.');
+      var d = p[1].replace(/0+$/, '');
+      if (d.length < 2) d = d.padEnd(2, '0');
+      p[0] = Number(p[0]).toLocaleString('en-US');
+      s = p[0] + '.' + d;
+    } else if (a >= 0.01) {
+      s = n.toFixed(6);
+      var p = s.split('.');
+      var d = p[1].replace(/0+$/, '');
+      if (d.length < 4) d = d.padEnd(4, '0');
+      p[0] = Number(p[0]).toLocaleString('en-US');
+      s = p[0] + '.' + d;
+    } else {
+      s = n.toFixed(10).replace(/0+$/, '').replace(/\.$/, '');
+    }
+    return s + ' USDC';
   }
   function boolTxt(v) { return v == null ? '—' : (Number(v) ? 'YES' : 'NO'); }
   function dash(v) { return (v == null || v === '') ? '—' : String(v); }

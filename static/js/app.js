@@ -37,15 +37,50 @@
       });
     } catch (e) { return n.toFixed(dec == null ? 0 : dec); }
   }
+  function fmtUSDC(v) {
+    if (v == null || v === '') return '';
+    var n = Number(v);
+    if (!isFinite(n)) return '';
+    if (n === 0) return '0.00 USDC';
+    var a = Math.abs(n), s, parts, dec;
+    if (a >= 100) {
+      s = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    } else if (a >= 1) {
+      s = n.toFixed(4);
+      parts = s.split('.');
+      dec = parts[1].replace(/0+$/, '');
+      if (dec.length < 2) dec = dec.padEnd(2, '0');
+      parts[0] = Number(parts[0]).toLocaleString('en-US');
+      s = parts[0] + '.' + dec;
+    } else if (a >= 0.01) {
+      s = n.toFixed(6);
+      parts = s.split('.');
+      dec = parts[1].replace(/0+$/, '');
+      if (dec.length < 4) dec = dec.padEnd(4, '0');
+      parts[0] = Number(parts[0]).toLocaleString('en-US');
+      s = parts[0] + '.' + dec;
+    } else {
+      s = n.toFixed(10).replace(/0+$/, '').replace(/\.$/, '');
+    }
+    return s + ' USDC';
+  }
+  function fmtUSDCVol(v) {
+    if (v == null || v === '') return '—';
+    var n = Number(v);
+    if (!isFinite(n)) return '—';
+    if (n === 0) return '0.00 USDC';
+    var a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2) + 'B USDC';
+    if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M USDC';
+    if (a >= 1e3) return (n / 1e3).toFixed(2) + 'K USDC';
+    return fmtUSDC(n);
+  }
+  // Backward-compat alias: all price/volume display now uses USDC (no $).
+  var fmtPrice = fmtUSDC;
+  // Plain numeric formatter (used for percents/ratios): no $, no USDC suffix.
   function fmtMoney(v, dec) { var n = num(v); return n == null ? '—' : n.toFixed(dec == null ? 2 : dec); }
   function fmtPct(v, dec) { var n = num(v); return n == null ? '—' : n.toFixed(dec == null ? 2 : dec) + '%'; }
   function fmtSigned(v, dec) { var n = num(v); if (n == null) return '—'; return (n > 0 ? '+' : '') + n.toFixed(dec == null ? 2 : dec); }
-  function fmtPrice(v) {
-    var n = num(v); if (n == null) return '—';
-    if (n >= 1000) return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (n >= 1) return '$' + n.toFixed(3);
-    return '$' + n.toPrecision(4);
-  }
   function parseUtcDate(s) {
     if (isNil(s)) return null;
     var str = String(s).trim();
@@ -887,7 +922,7 @@
     liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
     prefetchUrl: prefetchUrl, scheduleIdle: scheduleIdle,
     // format
-    esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
+    esc: esc, fmtNum: fmtNum, fmtMoney: fmtMoney, fmtUSDC: fmtUSDC, fmtUSDCVol: fmtUSDCVol, fmtPct: fmtPct, fmtSigned: fmtSigned, fmtPrice: fmtPrice,
     fmtDate: fmtDate, parseUtcDate: parseUtcDate, relTime: relTime, pnlClass: pnlClass, round: round, parseDurationHours: parseDurationHours,
     baseSymbol: baseSymbol, symIcon: symIcon, symColor: symColor,
     // badges

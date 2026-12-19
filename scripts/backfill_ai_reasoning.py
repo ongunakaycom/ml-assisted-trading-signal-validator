@@ -40,10 +40,53 @@ def first_exchange(value):
     return str(value).split(',')[0].strip()
 
 
-def fmt_money(v):
+def fmt_usdc(v):
+    """Format a price as USDC with dynamic precision (no dollar sign)."""
     if v is None:
         return ''
-    return f"${float(v):,.2f}"
+    n = float(v)
+    if n == 0:
+        return '0.00 USDC'
+    a = abs(n)
+    if a >= 100:
+        return f"{n:,.2f} USDC"
+    if a >= 1:
+        s = f"{n:,.4f}"
+        if '.' in s:
+            ip, dp = s.split('.')
+            dp = dp.rstrip('0')
+            if len(dp) < 2:
+                dp = dp.ljust(2, '0')
+            s = ip + '.' + dp
+        return s + ' USDC'
+    if a >= 0.01:
+        s = f"{n:.6f}"
+        if '.' in s:
+            ip, dp = s.split('.')
+            dp = dp.rstrip('0')
+            if len(dp) < 4:
+                dp = dp.ljust(4, '0')
+            s = ip + '.' + dp
+        return s + ' USDC'
+    s = f"{n:.10f}".rstrip('0').rstrip('.')
+    return s + ' USDC'
+
+
+def fmt_usdc_vol(v):
+    """Format a volume as USDC with M/K/B suffix (no dollar sign)."""
+    if v is None:
+        return ''
+    n = float(v)
+    if n == 0:
+        return '0.00 USDC'
+    a = abs(n)
+    if a >= 1e9:
+        return f"{n/1e9:,.2f}B USDC"
+    if a >= 1e6:
+        return f"{n/1e6:,.2f}M USDC"
+    if a >= 1e3:
+        return f"{n/1e3:,.2f}K USDC"
+    return fmt_usdc(n)
 
 
 def fmt_pct(v, signed=True):
@@ -72,15 +115,15 @@ def generate_ai_reasoning(row):
 
     head_parts = [f"{direction} spot setup on {symbol} ({exchange})"]
     if entry_price is not None:
-        head_parts.append(f"at entry {fmt_money(entry_price)}")
+        head_parts.append(f"at entry {fmt_usdc(entry_price)}")
     if target_pct is not None and tp1_price not in (None, 0):
-        head_parts.append(f"targeting {fmt_pct(target_pct)} ({fmt_money(tp1_price)})")
+        head_parts.append(f"targeting {fmt_pct(target_pct)} ({fmt_usdc(tp1_price)})")
     head = " ".join(head_parts) + "."
 
     tail_parts = []
     if session:
         tail_parts.append(f"Signal generated during {session} session")
-    tail_parts.append(f"under {risk_level} risk profile")
+    tail_parts.append(f"Under {risk_level} risk profile")
 
     extra = []
     if whale_passed is not None:
@@ -88,7 +131,7 @@ def generate_ai_reasoning(row):
     if imbalance_pct is not None:
         extra.append(f"Imbalance: {fmt_pct(imbalance_pct)}")
     if volume_24h is not None:
-        extra.append(f"24h Vol: {fmt_money(volume_24h)}")
+        extra.append(f"24h Vol: {fmt_usdc_vol(volume_24h)}")
     if change_24h is not None:
         extra.append(f"24h Change: {fmt_pct(change_24h)}")
     if confidence is not None:
@@ -97,9 +140,6 @@ def generate_ai_reasoning(row):
         tail_parts.append("(" + ", ".join(extra) + ")")
 
     tail = ". ".join(tail_parts) + "."
-    # Capitalize first word of tail when there is no session clause.
-    if not session:
-        tail = tail[0].upper() + tail[1:]
     return head + " " + tail
 
 
