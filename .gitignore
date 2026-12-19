@@ -16,6 +16,8 @@ venv/
 
 # Data / runtime artefacts
 data/
+# Raw Telegram export corpus (contains full channel history; keep local only)
+telegram/
 logs/
 *.log
 *.zip
