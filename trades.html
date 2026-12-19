@@ -156,8 +156,15 @@
     }
 
     try {
-      var firstRows = await App.fetchMapped('trades_realized.json', function (liveRows) {
-        if (liveRows && liveRows.length && rebuildAll(liveRows)) apply();
+      // Canonical snapshot is authoritative for Trade History. The live telemetry
+      // API (/api/telemetry/trades) proxies the remote coinbase-bot DB which
+      // drifts from this validator's canonical DB: divergent id spaces
+      // (e.g. VVV/USDC remote id 1902 vs local 1900), stale risk_level
+      // (MEDIUM not normalized to MODERATE), and missing ai_reasoning. Paint and
+      // keep the regenerated snapshot (trades_realized.json) so the page always
+      // reflects the backfilled, USDC-formatted canonical data.
+      var firstRows = await App.fetchMapped('trades_realized.json', function () {
+        // Intentionally no-op: do not overlay stale live API data onto the snapshot.
       });
       if (firstRows) rebuildAll(firstRows);
     } catch (e) { /* keep empty state */ }
