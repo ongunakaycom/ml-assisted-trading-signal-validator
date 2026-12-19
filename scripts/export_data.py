@@ -1,6 +1,7 @@
 import sqlite3
 import os
 import json
+from datetime import datetime, timezone
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'trade_history.db')
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'static', 'data')
@@ -166,6 +167,71 @@ if os.path.exists(FUNNEL_DB_PATH):
 
 with open(os.path.join(OUT_DIR, 'funnel.json'), 'w', encoding='utf-8') as f:
     json.dump(funnel_data, f, ensure_ascii=False, separators=(',', ':'))
+
+# Economic View snapshot (Faz 0.5 + 1). The quarantine rule lives in
+# scripts/quarantine.py (single source of truth); this export enriches the
+# CSV-side report with realized stats straight from SQLite (overall/monthly
+# aggregates above). Quarantined ops rows are excluded from all economic
+# numbers; kept cancels count as real bag-hold outcomes.
+try:
+    import quarantine as _quar
+
+    qrep = _quar.build_report()
+    realized_monthly = {r['month']: r for r in monthly}
+    lp = qrep['label_preview']
+    lp['positives_realized'] = overall['wins'] or 0
+    lp['negatives_stop_loss'] = overall['losses'] or 0
+    lp['negative_pool_total'] = (overall['losses'] or 0) + lp['negatives_real_cancel']
+    lp['economic_dataset_rows'] = (overall['total'] or 0) + qrep['kept']['rows']
+
+    ev_monthly = []
+    for m in sorted(set(realized_monthly) | {x['month'] for x in qrep['monthly']}):
+        rm = realized_monthly.get(m, {})
+        cm = next((x for x in qrep['monthly'] if x['month'] == m), {})
+        kept_pnl_m = round(cm.get('kept_pnl', 0.0), 2)
+        ev_monthly.append({
+            'month': m,
+            'realized_count': rm.get('count', 0),
+            'realized_profit': rm.get('total_profit', 0.0),
+            'kept_cancel_pnl': kept_pnl_m,
+            'quarantined_pnl': round(cm.get('quarantined_pnl', 0.0), 2),
+            'combined': round(rm.get('total_profit', 0.0) + kept_pnl_m, 2),
+        })
+
+    realized_profit = overall['total_profit'] or 0.0
+    kept_pnl = qrep['kept']['sum_pnl']
+    economic_view = {
+        'rule_version': qrep['rule_version'],
+        'params': qrep['params'],
+        'generated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'realized': {
+            'total': overall['total'] or 0,
+            'wins': overall['wins'] or 0,
+            'losses': overall['losses'] or 0,
+            'win_rate': overall['win_rate'] or 0.0,
+            'total_profit': realized_profit,
+        },
+        'cancels': {
+            'filled': qrep['pool']['filled_cancels'],
+            'quarantined': qrep['quarantine'],
+            'kept': qrep['kept'],
+        },
+        'economic_totals': {
+            'rows': (overall['total'] or 0) + qrep['kept']['rows'],
+            'total_pnl': round(realized_profit + kept_pnl, 2),
+        },
+        'label_preview': lp,
+        'ops_events': qrep['ops_events'],
+        'review_events': qrep['review_events'],
+        'top_real_events': qrep['top_real_events'],
+        'monthly': ev_monthly,
+    }
+    with open(os.path.join(OUT_DIR, 'economic_view.json'), 'w', encoding='utf-8') as f:
+        json.dump(economic_view, f, ensure_ascii=False, separators=(',', ':'))
+    print(f"Exported economic_view.json (rule {qrep['rule_version']}: "
+          f"{qrep['quarantine']['rows']} quarantined / {qrep['kept']['rows']} kept cancels)")
+except Exception as e:
+    print(f'Could not build economic_view.json: {e}')
 
 conn.close()
 print('Done.')

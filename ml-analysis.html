@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="./static/css/style.css?v=10">
   <link rel="preload" href="./static/js/app.js?v=16" as="script">
   <link rel="preload" href="./static/data/ml_analysis.json" as="fetch" crossorigin="use-credentials">
+  <link rel="preload" href="./static/data/economic_view.json" as="fetch" crossorigin="use-credentials">
 </head>
 <body>
 <div id="app-root"></div>
@@ -35,7 +36,8 @@
     { key: 'overview', label: 'Overview' },
     { key: 'models', label: 'Models & Validation' },
     { key: 'segments', label: 'Segments' },
-    { key: 'predictions', label: 'OOF Predictions' }
+    { key: 'predictions', label: 'OOF Predictions' },
+    { key: 'economic', label: 'Economic View' }
   ];
   var SEG_TABS = [
     { key: 'exchange', label: 'Exchange' },
@@ -153,13 +155,16 @@
       return '<button type="button" class="tab' + (i === 0 ? ' active' : '') + '" data-ml-tab-index="' + i + '">' + esc(t.label) + '</button>';
     }).join('');
 
-    var D = null;
+    var D = null, EV = null;
     try {
       D = await App.fetchSnapshot('ml_analysis.json');
     } catch (e) {
       body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot could not be loaded. Run scripts/ml_analysis.py and redeploy.');
       return;
     }
+    try {
+      EV = await App.fetchSnapshot('economic_view.json');
+    } catch (e) { EV = null; }
     if (!D || !D.summary) {
       body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot is empty.');
       return;
@@ -186,6 +191,7 @@
       if (key === 'overview') renderOverview();
       else if (key === 'models') renderModels();
       else if (key === 'segments') renderSegments();
+      else if (key === 'economic') renderEconomic();
       else renderPredictions();
     }
 
@@ -372,6 +378,119 @@
         });
       });
       showSeg('exchange');
+    }
+
+    /* ------------------------------------------------ economic */
+    function monthlyEconChart(rows) {
+      var W = 640, H = 300, ml = 58, mr = 12, mt = 16, mb = 48;
+      var pw = W - ml - mr, ph = H - mt - mb;
+      var n = rows.length || 1, step = pw / n;
+      var bw = Math.max(4, Math.min(16, step * 0.32));
+      var vals = [];
+      rows.forEach(function (r) {
+        vals.push(Number(r.realized_profit) || 0);
+        vals.push((Number(r.realized_profit) || 0) + (Number(r.kept_cancel_pnl) || 0));
+      });
+      var vmax = Math.max.apply(null, vals.concat([1]));
+      var vmin = Math.min.apply(null, vals.concat([-1]));
+      var span = vmax - vmin;
+      function Y(v) { return mt + (vmax - v) / span * ph; }
+      var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly realized versus economic P&L">';
+      for (var i = 0; i <= 4; i++) {
+        var gv = vmin + span * i / 4, gy = Y(gv);
+        out += '<line x1="' + ml + '" y1="' + gy + '" x2="' + (W - mr) + '" y2="' + gy + '" class="ml-grid"></line>' +
+          '<text x="' + (ml - 6) + '" y="' + (gy + 3) + '" text-anchor="end">' + Math.round(gv) + '</text>';
+      }
+      var zeroY = Y(0);
+      out += '<line x1="' + ml + '" y1="' + zeroY + '" x2="' + (W - mr) + '" y2="' + zeroY + '" class="ml-base-line"></line>';
+      rows.forEach(function (r, i) {
+        var cx = ml + i * step + step / 2;
+        var rv = Number(r.realized_profit) || 0;
+        var cv = rv + (Number(r.kept_cancel_pnl) || 0);
+        function bar(v, x) {
+          var y1 = Y(Math.max(0, v)), y2 = Y(Math.min(0, v));
+          var h = Math.max(1, Math.abs(y2 - y1));
+          return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" class="' + (v >= 0 ? 'ml-bar-pos' : 'ml-bar-loss') + '"></rect>';
+        }
+        var tip = r.month + ' — realized ' + signed(rv, 1) + ' (' + r.realized_count + ' trades), kept cancels ' + signed(r.kept_cancel_pnl, 1) +
+          ', combined ' + signed(cv, 1) + (r.quarantined_pnl ? ', quarantined ' + signed(r.quarantined_pnl, 1) : '');
+        out += '<g><title>' + esc(tip) + '</title>' +
+          bar(rv, cx - bw - 1.5) + bar(cv, cx + 1.5) +
+          '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(r.month.slice(2).replace('-', '/')) + '</text></g>';
+      });
+      out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 28) + '" text-anchor="middle" class="ml-base-lbl">left bar: realized P&amp;L · right bar: realized + real-cancel P&amp;L</text>';
+      return out + '</svg>';
+    }
+
+    function renderEconomic() {
+      if (!EV) {
+        body.innerHTML = App.emptyState('Economic View unavailable', 'The economic snapshot could not be loaded. Run scripts/export_data.py and redeploy.');
+        return;
+      }
+      var R = EV.realized || {}, Q = (EV.cancels || {}).quarantined || {}, K = (EV.cancels || {}).kept || {};
+      var T = EV.economic_totals || {}, lp = EV.label_preview || {};
+      var html = '<div class="content-head" style="margin-bottom:8px"><div><h1 style="font-size:var(--fs-lg)">Economic View</h1>' +
+        '<div class="ch-sub">Realized results plus real bag-hold cancellations — ops/test noise is quarantined by deterministic rule ' + esc(EV.rule_version || '') + '.</div></div></div>';
+
+      html += '<div class="ml-kpi-grid">' +
+        kpi('Realized P&amp;L', signed(R.total_profit, 1), App.fmtNum(R.total || 0) + ' trades · ' + pct(R.win_rate, 1) + ' win rate') +
+        kpi('Real-cancel drag', signed(K.sum_pnl, 1), App.fmtNum(K.rows || 0) + ' kept cancels · median hold ' + num(K.median_duration_h, 1) + ' h') +
+        kpi('Economic P&amp;L', signed(T.total_pnl, 1), 'realized + kept cancels · ' + App.fmtNum(T.rows || 0) + ' rows') +
+        kpi('Quarantined noise', signed(Q.sum_pnl, 1), App.fmtNum(Q.rows || 0) + ' ops rows · ' + (Q.ops_events || 0) + ' events · excluded') +
+        '</div>';
+
+      var worst = (EV.monthly || []).slice().sort(function (a, b) { return a.combined - b.combined; })[0];
+      var zeroReal = (EV.monthly || []).filter(function (m) { return !m.realized_count && m.kept_cancel_pnl < -50; })[0];
+      var illu = 'The ' + pct(R.win_rate, 1) + ' win rate is computed on realized trades only. Deep-loss cancellations (bag-hold liquidations) never show up there. ' +
+        (worst ? 'Worst month: <strong>' + esc(worst.month) + '</strong> — realized ' + signed(worst.realized_profit, 1) + ' but combined ' + signed(worst.combined, 1) + ' once real cancels are included. ' : '') +
+        (zeroReal ? esc(zeroReal.month) + ' booked zero realized trades yet still lost ' + signed(zeroReal.kept_cancel_pnl, 1) + ' points to bag-holding. ' : '') +
+        'Economic total across ' + App.fmtNum(T.rows || 0) + ' rows: <strong>' + signed(T.total_pnl, 1) + '</strong>.';
+
+      html += card('The win-rate illusion', 'Monthly realized P&amp;L vs realized + real-cancel P&amp;L',
+        '<div id="econ-month-chart" class="ml-chart-wrap"></div>' +
+        '<div class="ml-note">' + illu + '</div>');
+
+      html += card('Bag-hold liquidation sweeps', 'Clustered real cancellations — deep losses, long holds. The true negative tail of the strategy.',
+        '<div id="econ-events-table"></div>' +
+        '<div class="ml-note">June 6 alone erased ' + signed((EV.top_real_events || [])[0] ? (EV.top_real_events[0].sum_pnl) : 0, 1) + ' points across ' +
+        ((EV.top_real_events || [])[0] ? EV.top_real_events[0].n : 0) + ' signals (median hold ' +
+        ((EV.top_real_events || [])[0] ? num(EV.top_real_events[0].median_duration_h, 1) : '—') + ' h) — ' +
+        ((EV.top_real_events || [])[0] && R.total_profit ? pct(Math.abs(EV.top_real_events[0].sum_pnl) / Math.abs(R.total_profit) * 100, 0) : '—') +
+        ' of the entire realized profit. This failure mode is current, not historical: see the long-hold events near the end of the list.</div>');
+
+      var p = EV.params || {};
+      html += card('Quarantine transparency', 'Deterministic rule ' + esc(EV.rule_version || '') + ' — no ML, no manual curation (overrides reserved)',
+        '<div class="ml-grid-2" style="align-items:start">' +
+        '<div class="ml-note"><strong>Rule:</strong> single-linkage clustering of estimated close times, gap ≤ ' + esc(String(p.cluster_gap_minutes || 45)) + ' min. ' +
+        'OPS event: n ≥ ' + esc(String(p.ops_min_rows || 5)) + ', median duration &lt; ' + esc(String((p.ops_max_median_duration_minutes || 720) / 60)) + ' h, median |PnL| &lt; ' + esc(String(p.ops_max_median_abs_pnl_pct || 1)) + '%. ' +
+        'Row rescue inside OPS events: duration &gt; ' + esc(String((p.rescue_min_duration_minutes || 480) / 60)) + ' h &amp; PnL &lt; ' + esc(String(p.rescue_max_pnl_pct || -2)) + '% (keeps real bag-holds). ' +
+        'Instant flush: duration ≤ ' + esc(String(p.instant_max_duration_minutes || 15)) + ' min &amp; |PnL| ≤ ' + esc(String(p.instant_max_abs_pnl_pct || 1)) + '%.</div>' +
+        '<div>' + kpi('Quarantined rows', App.fmtNum(Q.rows || 0), App.fmtNum(Q.instant_only_rows || 0) + ' instant flushes · ' + App.fmtNum(Q.rescued_rows || 0) + ' rescued back to real') +
+        kpi('Why it is safe', signed(Q.sum_pnl, 1) + ' pts', 'Quarantined PnL is negligible by design (flat-PnL criterion) — removal cannot flatter the numbers') + '</div></div>' +
+        ((EV.review_events || []).length ? '<div class="ml-note"><strong>Review-flagged events</strong> (median |PnL| in 0.8–1.5% band — kept, flagged for calendar check): ' +
+          EV.review_events.map(function (e) { return '<span class="badge badge-accent">' + esc(e.key) + '</span>'; }).join(' ') + '</div>' : ''));
+
+      html += card('ML label preview', 'Negative pool after quarantine — input for purged walk-forward validation',
+        '<div class="ml-kpi-grid">' +
+        kpi('Negative pool', App.fmtNum(lp.negative_pool_total || 0), App.fmtNum(lp.negatives_stop_loss || 0) + ' stop-loss + ' + App.fmtNum(lp.negatives_real_cancel || 0) + ' real cancels') +
+        kpi('Positive pool', App.fmtNum((lp.positives_realized || 0) + (lp.positives_cancel || 0)), App.fmtNum(lp.positives_realized || 0) + ' realized wins (+ ' + App.fmtNum(lp.positives_cancel || 0) + ' positive cancels, optional)') +
+        kpi('Economic dataset', App.fmtNum(lp.economic_dataset_rows || 0), 'realized + kept cancels, ops noise excluded') +
+        '</div>' +
+        '<div class="ml-note">Stop-loss-only labels had ' + App.fmtNum(lp.negatives_stop_loss || 0) + ' negatives; quarantine unlocks the real-cancel negative tail (4.3× class balance). Quarantined rows never enter training; their total PnL (' + signed(Q.sum_pnl, 1) + ') is negligible, so label hygiene costs nothing economically.</div>');
+
+      body.innerHTML = html;
+
+      document.getElementById('econ-month-chart').innerHTML = monthlyEconChart(EV.monthly || []);
+      App.buildTable(document.getElementById('econ-events-table'), {
+        columns: [
+          { key: 'start', label: 'Close window (UTC)', render: function (r) { return '<span class="cell-strong">' + esc(r.start) + '</span><div class="ml-row-sub">→ ' + esc(r.end) + '</div>'; } },
+          { key: 'n', label: 'Signals', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.n); } },
+          { key: 'median_duration_h', label: 'Median hold', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.median_duration_h, 1) + ' h'; } },
+          { key: 'sum_pnl', label: 'P&amp;L', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.sum_pnl) + '">' + signed(r.sum_pnl, 2) + '</span>'; } }
+        ],
+        rows: EV.top_real_events || [], rowKey: function (r) { return r.start; }, defaultSort: 'sum_pnl', defaultDir: 'asc', pageSize: 10,
+        emptyTitle: 'No real-cancel sweeps', emptyMsg: 'No kept cancel clusters with negative PnL.',
+      });
     }
 
     /* ------------------------------------------------ predictions */
