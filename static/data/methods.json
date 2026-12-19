@@ -1,11 +1,11 @@
 [
   {
     "method": "Whale",
-    "count": 221,
-    "win_rate": 99.5,
-    "avg_profit": 3.64,
-    "total_profit": 804.46,
-    "avg_duration_hours": 108.28
+    "count": 220,
+    "win_rate": 100.0,
+    "avg_profit": 3.66,
+    "total_profit": 805.26,
+    "avg_duration_hours": 108.77
   },
   {
     "method": "Breakout",
