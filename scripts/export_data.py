@@ -7,6 +7,85 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'static
 
 os.makedirs(OUT_DIR, exist_ok=True)
 
+
+def normalize_risk(value):
+    if value is None:
+        return 'MODERATE'
+    v = str(value).strip().upper()
+    return {
+        'LOW': 'LOW', 'MODERATE': 'MODERATE', 'HIGH': 'HIGH',
+        'MEDIUM': 'MODERATE', 'UNKNOWN': 'MODERATE', '': 'MODERATE',
+    }.get(v, 'MODERATE')
+
+
+def first_exchange(value):
+    if not value:
+        return ''
+    return str(value).split(',')[0].strip()
+
+
+def fmt_money(v):
+    if v is None:
+        return ''
+    return f"${float(v):,.2f}"
+
+
+def fmt_pct(v, signed=True):
+    if v is None:
+        return ''
+    sign = '+' if (signed and float(v) > 0) else ''
+    return f"{sign}{float(v):.2f}%"
+
+
+def generate_ai_reasoning(row):
+    """Build a deterministic English signal note from stored fields only."""
+    direction = (row.get('direction') or 'Long').strip()
+    symbol = row.get('symbol') or row.get('base_symbol') or ''
+    exchange = first_exchange(row.get('exchange'))
+    entry_price = row.get('entry_price')
+    tp1_price = row.get('tp1_price')
+    target_pct = row.get('target_pct')
+    session = row.get('session')
+    risk_level = normalize_risk(row.get('risk_level'))
+    whale_passed = row.get('whale_methods_passed')
+    whale_total = row.get('whale_methods_total') or 13
+    imbalance_pct = row.get('imbalance_pct')
+    volume_24h = row.get('volume_24h')
+    change_24h = row.get('change_24h_pct')
+    confidence = row.get('confidence')
+
+    head_parts = [f"{direction} spot setup on {symbol} ({exchange})"]
+    if entry_price is not None:
+        head_parts.append(f"at entry {fmt_money(entry_price)}")
+    if target_pct is not None and tp1_price not in (None, 0):
+        head_parts.append(f"targeting {fmt_pct(target_pct)} ({fmt_money(tp1_price)})")
+    head = " ".join(head_parts) + "."
+
+    tail_parts = []
+    if session:
+        tail_parts.append(f"Signal generated during {session} session")
+    tail_parts.append(f"under {risk_level} risk profile")
+
+    extra = []
+    if whale_passed is not None:
+        extra.append(f"Whale Methods: {int(whale_passed)}/{int(whale_total)}")
+    if imbalance_pct is not None:
+        extra.append(f"Imbalance: {fmt_pct(imbalance_pct)}")
+    if volume_24h is not None:
+        extra.append(f"24h Vol: {fmt_money(volume_24h)}")
+    if change_24h is not None:
+        extra.append(f"24h Change: {fmt_pct(change_24h)}")
+    if confidence is not None:
+        extra.append(f"AI Confidence: {int(confidence)}%")
+    if extra:
+        tail_parts.append("(" + ", ".join(extra) + ")")
+
+    tail = ". ".join(tail_parts) + "."
+    if not session:
+        tail = tail[0].upper() + tail[1:]
+    return head + " " + tail
+
+
 conn = sqlite3.connect(DB_PATH)
 conn.row_factory = sqlite3.Row
 
@@ -32,6 +111,19 @@ def export(table, file_name, order_by=None, where=None, params=()):
         sql += f' ORDER BY {order_by}'
     cur.execute(sql, params)
     rows = [dict(r) for r in cur.fetchall()]
+
+    # Future-proofing: no exported trade should ever render an empty
+    # AI Reasoning / Signal Note. Fill any missing value with a
+    # deterministic English note built from stored fields only.
+    if table == 'trades':
+        filled = 0
+        for row in rows:
+            if not row.get('ai_reasoning') or str(row.get('ai_reasoning')).strip() == '':
+                row['ai_reasoning'] = generate_ai_reasoning(row)
+                filled += 1
+        if filled:
+            print(f'  backfilled ai_reasoning for {filled} rows in {file_name}')
+
     with open(os.path.join(OUT_DIR, file_name), 'w', encoding='utf-8') as f:
         json.dump(rows, f, ensure_ascii=False, separators=(',', ':'))
     print(f'Exported {table} -> {file_name} ({len(rows)} rows)')
