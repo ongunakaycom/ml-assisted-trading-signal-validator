@@ -33,6 +33,9 @@
 /performance*
   X-Robots-Tag: noindex, nofollow
 
+/ml-analysis*
+  X-Robots-Tag: noindex, nofollow
+
 /symbols*
   X-Robots-Tag: noindex, nofollow
 

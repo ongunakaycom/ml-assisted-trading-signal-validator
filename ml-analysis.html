@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ML Data Analysis — Crypto Signals Channel</title>
+  <meta name="description" content="Leakage-safe ML analysis of realized trading signals: model validation, calibration, feature importance, drift checks and out-of-fold predictions.">
+  <link rel="canonical" href="https://msv-signal-validator.pages.dev/ml-analysis">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:site_name" content="Crypto Signals Channel">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ML Data Analysis — Crypto Signals Channel">
+  <meta property="og:description" content="Leakage-safe ML analysis of realized trading signals: model validation, calibration, feature importance, drift checks and out-of-fold predictions.">
+  <meta property="og:url" content="https://msv-signal-validator.pages.dev/ml-analysis">
+  <meta property="og:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ML Data Analysis — Crypto Signals Channel">
+  <meta name="twitter:description" content="Leakage-safe ML analysis of realized trading signals: model validation, calibration, feature importance, drift checks and out-of-fold predictions.">
+  <meta name="twitter:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
+  <link rel="apple-touch-icon" href="/images/logo.jpg">
+  <link rel="stylesheet" href="./static/css/style.css?v=10">
+  <link rel="preload" href="./static/js/app.js?v=15" as="script">
+  <link rel="preload" href="./static/data/ml_analysis.json" as="fetch" crossorigin="use-credentials">
+</head>
+<body>
+<div id="app-root"></div>
+<script src="./static/js/app.js?v=15"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = App.esc;
+  var TABS = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'models', label: 'Models & Validation' },
+    { key: 'segments', label: 'Segments' },
+    { key: 'predictions', label: 'OOF Predictions' }
+  ];
+  var SEG_TABS = [
+    { key: 'exchange', label: 'Exchange' },
+    { key: 'method', label: 'Gate' },
+    { key: 'session', label: 'Session' },
+    { key: 'risk', label: 'Risk' },
+    { key: 'hour', label: 'Hour' },
+    { key: 'weekday', label: 'Weekday' },
+    { key: 'symbol', label: 'Symbols' },
+    { key: 'month', label: 'Month' }
+  ];
+
+  function pct(v, d) { return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d == null ? 1 : d) + '%'; }
+  function num(v, d) { return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d == null ? 3 : d); }
+  function signed(v, d) { if (v == null || !isFinite(v)) return '—'; var n = Number(v); return (n > 0 ? '+' : '') + n.toFixed(d == null ? 2 : d); }
+  function kpi(label, value, sub, tone) {
+    return '<div class="kpi"><div class="k-label">' + esc(label) + '</div><div class="k-value ' + (tone || '') + '">' + value + '</div><div class="k-sub">' + sub + '</div></div>';
+  }
+  function card(title, sub, inner, extraClass) {
+    return '<div class="ml-card ' + (extraClass || '') + '"><div class="ml-card-head"><div><h3>' + esc(title) + '</h3>' + (sub ? '<div class="ml-card-sub">' + esc(sub) + '</div>' : '') + '</div></div>' + inner + '</div>';
+  }
+  function chartCard(title, sub, chartId, note) {
+    return card(title, sub, '<div id="' + chartId + '" class="ml-chart-wrap"></div>' + (note ? '<div class="ml-note">' + esc(note) + '</div>' : ''));
+  }
+
+  /* -------------------------------------------------------------- SVG charts */
+  function hBarChart(items, opts) {
+    opts = opts || {};
+    var labelW = opts.labelW || 170, barW = opts.barW || 300, valueW = 78;
+    var rowH = opts.rowH || 23, W = labelW + barW + valueW, H = items.length * rowH + 8;
+    var max = opts.max || 1;
+    var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria || 'Chart') + '">';
+    items.forEach(function (it, i) {
+      var y = i * rowH + 4;
+      var v = Number(it.value) || 0;
+      var w = Math.max(1, Math.min(barW, (v / max) * barW));
+      var label = String(it.label || '');
+      if (label.length > 26) label = label.slice(0, 25) + '…';
+      var title = esc((it.title || (it.label + ': ' + (opts.fmt ? opts.fmt(v, it) : v))) || '');
+      out += '<g><title>' + title + '</title>' +
+        '<text x="0" y="' + (y + 11) + '">' + esc(label) + '</text>' +
+        '<rect x="' + labelW + '" y="' + (y + 2) + '" width="' + barW + '" height="' + (rowH - 9) + '" rx="3" class="ml-track"></rect>' +
+        '<rect x="' + labelW + '" y="' + (y + 2) + '" width="' + w.toFixed(1) + '" height="' + (rowH - 9) + '" rx="3" class="' + (it.cls || 'ml-bar-accent') + '"></rect>' +
+        '<text x="' + (labelW + barW + 8) + '" y="' + (y + 11) + '" class="ml-val">' + esc(opts.fmt ? opts.fmt(v, it) : num(v, 3)) + '</text></g>';
+    });
+    return out + '</svg>';
+  }
+
+  function decileChart(deciles, base) {
+    var rows = deciles.slice().sort(function (a, b) { return a.decile - b.decile; });
+    var W = 580, H = 270, ml = 36, mr = 14, mt = 18, mb = 42;
+    var pw = W - ml - mr, ph = H - mt - mb;
+    var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Win rate by model score decile">';
+    [0, 25, 50, 75, 100].forEach(function (t) {
+      var y = mt + ph - (t / 100) * ph;
+      out += '<line x1="' + ml + '" y1="' + y + '" x2="' + (W - mr) + '" y2="' + y + '" class="ml-grid"></line>' +
+        '<text x="' + (ml - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + t + '%</text>';
+    });
+    var n = rows.length || 1, step = pw / n, bw = Math.max(10, step * 0.58);
+    var baseY = mt + ph - (base / 100) * ph;
+    out += '<line x1="' + ml + '" y1="' + baseY + '" x2="' + (W - mr) + '" y2="' + baseY + '" class="ml-base-line"></line>' +
+      '<text x="' + (W - mr) + '" y="' + (baseY - 5) + '" text-anchor="end" class="ml-base-lbl">base ' + pct(base, 1) + '</text>';
+    rows.forEach(function (r, i) {
+      var h = Math.max(1, (r.win_rate / 100) * ph);
+      var x = ml + i * step + (step - bw) / 2;
+      var y = mt + ph - h;
+      var cls = r.win_rate >= base ? 'ml-bar-pos' : 'ml-bar-loss';
+      out += '<g><title>Score decile ' + r.decile + ': ' + pct(r.win_rate, 1) + ' win rate, ' + r.count + ' trades, lift ' + r.lift + 'x, avg pred ' + pct(r.prob_avg, 1) + '</title>' +
+        '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" class="' + cls + '"></rect>' +
+        '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + Math.max(10, y - 5).toFixed(1) + '" text-anchor="middle">' + (r.win_rate >= 90 ? Math.round(r.win_rate) + '%' : r.win_rate.toFixed(0) + '%') + '</text>' +
+        '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (mt + ph + 16) + '" text-anchor="middle">' + r.decile + '</text></g>';
+    });
+    out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Model score decile (10 = highest predicted win probability)</text>';
+    return out + '</svg>';
+  }
+
+  function calibrationChart(pts) {
+    var rows = pts.slice().sort(function (a, b) { return a.predicted - b.predicted; });
+    var W = 540, H = 270, ml = 46, mr = 16, mt = 18, mb = 42;
+    var pw = W - ml - mr, ph = H - mt - mb;
+    function X(v) { return ml + (v / 100) * pw; }
+    function Y(v) { return mt + ph - (v / 100) * ph; }
+    var out = '<svg class="ml-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Calibration curve">';
+    [0, 25, 50, 75, 100].forEach(function (t) {
+      out += '<line x1="' + ml + '" y1="' + Y(t) + '" x2="' + (W - mr) + '" y2="' + Y(t) + '" class="ml-grid"></line>' +
+        '<text x="' + (ml - 6) + '" y="' + (Y(t) + 3) + '" text-anchor="end">' + t + '%</text>' +
+        '<text x="' + X(t) + '" y="' + (mt + ph + 16) + '" text-anchor="middle">' + t + '%</text>';
+    });
+    out += '<line x1="' + X(0) + '" y1="' + Y(0) + '" x2="' + X(100) + '" y2="' + Y(100) + '" class="ml-diag"></line>' +
+      '<text x="' + X(78) + '" y="' + (Y(82) - 8) + '" class="ml-base-lbl">perfect</text>';
+    var path = rows.map(function (r, i) { return (i ? 'L' : 'M') + X(r.predicted).toFixed(1) + ' ' + Y(r.actual).toFixed(1); }).join(' ');
+    out += '<path d="' + path + '" class="ml-cal-line"></path>';
+    rows.forEach(function (r) {
+      out += '<g><title>Predicted ' + pct(r.predicted, 1) + ' → actual ' + pct(r.actual, 1) + ' (' + r.count + ' trades)</title>' +
+        '<circle cx="' + X(r.predicted).toFixed(1) + '" cy="' + Y(r.actual).toFixed(1) + '" r="4.5" class="ml-cal-dot"></circle></g>';
+    });
+    out += '<text x="' + (ml + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Mean predicted win probability (calibrated)</text>' +
+      '<text x="10" y="' + (mt + ph / 2) + '" transform="rotate(-90 10 ' + (mt + ph / 2) + ')" text-anchor="middle">Actual win rate</text>';
+    return out + '</svg>';
+  }
+
+  /* -------------------------------------------------------------- page */
+  App.boot('ml', async function (content) {
+    content.innerHTML =
+      '<div class="content-head"><div><h1>ML Data Analysis</h1>' +
+      '<div class="ch-sub">Leakage-safe analysis of realized signals — feature coverage, grouped validation, calibration, drift and out-of-fold predictions.</div></div>' +
+      '<div class="ml-head-meta" id="ml-meta"></div></div>' +
+      '<div class="tabbar ml-tabbar" id="ml-tabs"></div>' +
+      '<div id="ml-body"><div class="table-card"><div class="empty-state"><h3>Loading analysis…</h3><p>Computing from the static ML snapshot.</p></div></div></div>';
+
+    var body = document.getElementById('ml-body');
+    var tabsEl = document.getElementById('ml-tabs');
+    var metaEl = document.getElementById('ml-meta');
+    tabsEl.innerHTML = TABS.map(function (t, i) {
+      return '<button type="button" class="tab' + (i === 0 ? ' active' : '') + '" data-ml-tab-index="' + i + '">' + esc(t.label) + '</button>';
+    }).join('');
+
+    var D = null;
+    try {
+      D = await App.fetchSnapshot('ml_analysis.json');
+    } catch (e) {
+      body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot could not be loaded. Run scripts/ml_analysis.py and redeploy.');
+      return;
+    }
+    if (!D || !D.summary) {
+      body.innerHTML = App.emptyState('ML analysis unavailable', 'The analysis snapshot is empty.');
+      return;
+    }
+
+    metaEl.innerHTML = '<span class="pill">Trained ' + esc((D.generated_at || '').replace('T', ' ').replace('Z', ' UTC')) + '</span>' +
+      '<span class="pill pill-pos">' + esc(D.meta.best_label || '') + '</span>' +
+      '<span class="pill">' + App.esc(String(D.meta.realized_rows || D.summary.rows)) + ' rows</span>';
+
+    tabsEl.querySelectorAll('[data-ml-tab-index]').forEach(function (btn) {
+      var idx = Number(btn.getAttribute('data-ml-tab-index'));
+      if (!isFinite(idx) || Math.floor(idx) !== idx || idx < 0 || idx >= TABS.length) return;
+      btn.addEventListener('click', function () {
+        tabsEl.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        renderTab(TABS[idx].key);
+      });
+    });
+
+    var currentKey = null;
+    function renderTab(key) {
+      if (key === currentKey) return;
+      currentKey = key;
+      if (key === 'overview') renderOverview();
+      else if (key === 'models') renderModels();
+      else if (key === 'segments') renderSegments();
+      else renderPredictions();
+    }
+
+    /* ------------------------------------------------ overview */
+    function renderOverview() {
+      var s = D.summary, meta = D.meta;
+      var best = D.comparison[0] || {};
+      var topDecile = (D.deciles || [])[0] || {};
+      var html = '<div class="ml-kpi-grid">' +
+        kpi('Realized signals', App.fmtNum(s.rows), App.fmtNum(s.wins) + 'W / ' + App.fmtNum(s.losses) + 'L · ' + App.fmtNum(meta.excluded_rows) + ' excluded') +
+        kpi('Base win rate', pct(s.base_win_rate, 1), 'Avg win ' + signed(s.avg_win_pct, 2) + '% · avg loss ' + signed(s.avg_loss_pct, 2) + '%') +
+        kpi('Best OOF PR-AUC (loss)', num(best.pr_auc_loss, 3), esc(best.label || '') + ' · ROC-AUC ' + num(best.roc_auc, 3)) +
+        kpi('Brier score', num(best.brier, 3), 'Sigmoid-calibrated probabilities · lower is better') +
+        kpi('Top-decile win rate', pct(topDecile.win_rate, 1), 'Lift ' + num(topDecile.lift, 2) + 'x · ' + App.fmtNum(topDecile.count) + ' trades') +
+        '</div>';
+
+      var insights = (D.insights || []).map(function (line) {
+        var warn = /drift|warning|collapse|predate|not yet valid/i.test(line);
+        return '<div class="ml-insight' + (warn ? ' ml-insight-warn' : '') + '"><span class="ml-insight-dot"></span><span>' + esc(line) + '</span></div>';
+      }).join('');
+      html += card('Key findings', 'Auto-generated from the current snapshot', '<div class="ml-insights">' + insights + '</div>' +
+        '<div class="ml-note"><strong>Target:</strong> ' + esc(meta.target) + '. <strong>Excluded:</strong> ' + esc(meta.excluded) +
+        ' <strong>Validation:</strong> ' + esc(meta.validation) + '</div>');
+
+      html += '<div class="ml-grid-2">' +
+        chartCard('Win rate by model score decile', 'Out-of-fold predictions, highest score decile on the right', 'ml-decile-chart',
+          'A useful ranker pushes the lowest decile below the ' + pct(s.base_win_rate, 1) + ' base win rate.') +
+        chartCard('Calibration curve', 'Predicted win probability vs actual win rate (10 quantile bins)', 'ml-cal-chart',
+          'Points near the diagonal mean the model probability can be read as a real win chance.') +
+        '</div>';
+
+      html += card('Feature availability', 'Non-null coverage in realized trades and win-rate when present vs missing',
+        '<div id="ml-coverage-chart" class="ml-chart-wrap"></div>' +
+        '<div class="ml-note">Sparse fields (gate score, risk, RR, AI reasoning) are recent additions; missingness flags are also model inputs.</div>');
+
+      body.innerHTML = html;
+
+      document.getElementById('ml-decile-chart').innerHTML = decileChart(D.deciles || [], s.base_win_rate || 0);
+      document.getElementById('ml-cal-chart').innerHTML = calibrationChart(D.calibration || []);
+      var cov = (D.data_quality || []).map(function (r) {
+        return {
+          label: r.label,
+          value: r.coverage_pct,
+          cls: r.coverage_pct >= 60 ? 'ml-bar-pos' : r.coverage_pct >= 25 ? 'ml-bar-accent' : 'ml-bar-warn',
+          title: r.label + ': ' + r.coverage_pct + '% coverage (' + r.present + ' rows); win rate present ' +
+            (r.win_rate_present == null ? '—' : r.win_rate_present + '%') + ', missing ' +
+            (r.win_rate_missing == null ? '—' : r.win_rate_missing + '%')
+        };
+      });
+      document.getElementById('ml-coverage-chart').innerHTML = hBarChart(cov, {
+        max: 100, aria: 'Feature coverage', labelW: 150, barW: 300, rowH: 22,
+        fmt: function (v) { return v.toFixed(1) + '%'; }
+      });
+    }
+
+    /* ------------------------------------------------ models */
+    function renderModels() {
+      var html = '';
+      var cmp = (D.comparison || []).map(function (m) {
+        return {
+          key: m.key, model: m.label, note: m.note, best: m.key === D.best_model,
+          pr_auc_loss: m.pr_auc_loss, pr_auc_win: m.pr_auc_win, roc_auc: m.roc_auc,
+          brier: m.brier, log_loss: m.log_loss, accuracy_05: m.accuracy_05, base_win_rate: m.base_win_rate
+        };
+      });
+      html += card('Model comparison', 'Out-of-fold metrics, StratifiedGroupKFold by base symbol (' + (D.folds || []).length + ' folds)',
+        '<div id="ml-model-table"></div>' +
+        '<div class="ml-note">PR-AUC (loss) is the primary metric because losses are the minority class (11.3%). Accuracy alone is misleading — the majority-class baseline already scores ' + pct(D.summary.base_win_rate, 1) + '.</div>');
+
+      html += '<div class="ml-grid-2">' +
+        chartCard('Permutation importance', 'Drop in loss PR-AUC when a raw feature is shuffled across OOF folds', 'ml-importance-chart',
+          'Importance is measured out-of-fold, so it reflects predictive contribution rather than in-sample fit.') +
+        '<div class="ml-card"><div class="ml-card-head"><div><h3>Robustness &amp; temporal checks</h3><div class="ml-card-sub">Where the score holds and where it breaks</div></div></div>' +
+        '<div id="ml-robustness"></div></div>' +
+        '</div>';
+
+      html += '<div class="ml-grid-2">' +
+        card('Selection policy backtest', 'Keep the top X% highest-scoring OOF trades', '<div id="ml-selection-table"></div>') +
+        card('Probability thresholds', 'OOF trades with P(win) ≥ threshold', '<div id="ml-threshold-table"></div>') +
+        '</div>';
+      body.innerHTML = html;
+
+      App.buildTable(document.getElementById('ml-model-table'), {
+        columns: [
+          { key: 'model', label: 'Model', render: function (r) { return '<span class="cell-strong">' + esc(r.model) + '</span>' + (r.best ? ' <span class="badge badge-accent">Best</span>' : '') + '<div class="ml-row-sub">' + esc(r.note || '') + '</div>'; } },
+          { key: 'pr_auc_loss', label: 'PR-AUC (loss)', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.pr_auc_loss, 4); } },
+          { key: 'roc_auc', label: 'ROC-AUC', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.roc_auc, 4); } },
+          { key: 'brier', label: 'Brier', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.brier, 4); } },
+          { key: 'log_loss', label: 'Log loss', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.log_loss, 4); } },
+          { key: 'accuracy_05', label: 'Acc @0.5', align: 'right', type: 'num', tnum: true, render: function (r) { return pct(r.accuracy_05, 2); } },
+          { key: 'base_win_rate', label: 'Base rate', align: 'right', type: 'num', tnum: true, render: function (r) { return pct(r.base_win_rate, 2); } }
+        ],
+        rows: cmp, rowKey: function (r) { return r.key; }, defaultSort: 'pr_auc_loss', defaultDir: 'desc', pageSize: 10,
+      });
+
+      document.getElementById('ml-importance-chart').innerHTML = hBarChart((D.importance || []).slice(0, 14).map(function (r) {
+        return { label: r.label, value: Math.max(0, r.importance), title: r.label + ': ' + r.importance.toFixed(4) + ' ± ' + r.std.toFixed(4) };
+      }), { max: Math.max.apply(null, (D.importance || []).slice(0, 1).map(function (r) { return r.importance; }).concat([0.01])), aria: 'Feature importance', labelW: 170, barW: 280,
+        fmt: function (v) { return v.toFixed(4); } });
+
+      var ab = D.ablation || {}, tb = D.temporal_backtest || {}, tm = tb.metrics || {};
+      var rob = '';
+      function robRow(title, m, cls, note) {
+        m = m || {};
+        return '<div class="ml-rob-row ' + (cls || '') + '"><div class="ml-rob-title">' + esc(title) + '</div>' +
+          '<div class="ml-rob-metrics"><span><b>' + num(m.pr_auc_loss, 3) + '</b> PR-AUC(loss)</span><span><b>' + num(m.roc_auc, 3) + '</b> ROC-AUC</span><span><b>' + pct(m.base_win_rate, 1) + '</b> base</span><span><b>' + App.fmtNum(m.n || 0) + '</b> rows</span></div>' +
+          '<div class="ml-note">' + esc(note || '') + '</div></div>';
+      }
+      rob += robRow('Binance-only OOF (exchange constant)', ab.binance_only, 'ml-rob-good', 'Both classes present; verifies the model is not only separating zero-loss Coinbase rows.');
+      rob += robRow('Full data, exchange masked out', ab.no_exchange, '', 'Same folds with exchange replaced by a constant — measures how much other features carry.');
+      rob += robRow('Chronological Binance holdout', tm, 'ml-rob-warn', 'Trained before 2026-06-01 (' + (tb.train_rows || 0) + ' rows), tested on ' + (tb.test_rows || 0) + ' trades (' + (tm.losses || 0) + ' losses). Regime shift breaks the score — treat OOF as descriptive, not a live guarantee.');
+      if (D.ablation && D.ablation.best_model) rob = '<div class="ml-note" style="margin-bottom:10px">Evaluated model: <strong>' + esc(D.ablation.best_model) + '</strong></div>' + rob;
+      document.getElementById('ml-robustness').innerHTML = rob;
+
+      App.buildTable(document.getElementById('ml-selection-table'), {
+        columns: [
+          { key: 'share_pct', label: 'Top %', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.share_pct) + '%'; } },
+          { key: 'selected', label: 'Selected', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.selected); } },
+          { key: 'losses', label: 'Losses', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.losses); } },
+          { key: 'win_rate', label: 'Win Rate', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + (r.win_rate >= D.summary.base_win_rate ? 'text-positive' : 'text-negative') + '">' + pct(r.win_rate, 2) + '</span>'; } },
+          { key: 'lift', label: 'Lift', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.lift, 3) + 'x'; } },
+          { key: 'avg_profit_pct', label: 'Avg Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.avg_profit_pct) + '">' + signed(r.avg_profit_pct, 2) + '%</span>'; } },
+          { key: 'total_profit_pct', label: 'Total Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.total_profit_pct) + '">' + signed(r.total_profit_pct, 2) + '%</span>'; } }
+        ],
+        rows: D.selection || [], rowKey: function (r) { return String(r.share_pct); }, defaultSort: null, pageSize: 10,
+      });
+
+      App.buildTable(document.getElementById('ml-threshold-table'), {
+        columns: [
+          { key: 'threshold', label: 'Threshold', align: 'right', type: 'num', tnum: true, render: function (r) { return num(r.threshold, 2); } },
+          { key: 'selected', label: 'Selected', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.selected); } },
+          { key: 'losses', label: 'Losses', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.losses); } },
+          { key: 'win_rate', label: 'Win Rate', align: 'right', type: 'num', tnum: true, render: function (r) { return r.win_rate == null ? '—' : pct(r.win_rate, 2); } },
+          { key: 'coverage_pct', label: 'Coverage', align: 'right', type: 'num', tnum: true, render: function (r) { return pct(r.coverage_pct, 1); } },
+          { key: 'avg_profit_pct', label: 'Avg Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return r.avg_profit_pct == null ? '—' : signed(r.avg_profit_pct, 2) + '%'; } }
+        ],
+        rows: D.thresholds || [], rowKey: function (r) { return String(r.threshold); }, defaultSort: 'threshold', defaultDir: 'asc', pageSize: 10,
+      });
+    }
+
+    /* ------------------------------------------------ segments */
+    function renderSegments() {
+      var segs = D.segments || [];
+      var html = '<div class="content-head" style="margin-bottom:10px"><div><h1 style="font-size:var(--fs-lg)">Segment analysis</h1>' +
+        '<div class="ch-sub">Realized outcomes by exchange, gate, session, risk, time and symbol.</div></div></div>' +
+        '<div class="ml-seg-tabs" id="ml-seg-tabs"></div>' +
+        '<div class="ml-card" id="ml-seg-card"></div>';
+      body.innerHTML = html;
+      var segTabs = document.getElementById('ml-seg-tabs');
+      var segCard = document.getElementById('ml-seg-card');
+      segTabs.innerHTML = SEG_TABS.map(function (t, i) {
+        return '<button type="button" class="btn btn-sm ' + (i === 0 ? '' : 'btn-ghost') + '" data-seg-index="' + i + '">' + esc(t.label) + '</button>';
+      }).join('');
+
+      function showSeg(key) {
+        var group = null;
+        for (var i = 0; i < segs.length; i++) if (segs[i].dimension === key) { group = segs[i]; break; }
+        if (!group) { segCard.innerHTML = App.emptyState('No segment data', 'Segment rows are missing from the snapshot.'); return; }
+        segCard.innerHTML = '<div class="ml-card-head"><div><h3>' + esc(group.label) + '</h3><div class="ml-card-sub">' + group.rows.length + ' groups · sorted by trade count</div></div></div><div id="ml-seg-table"></div>';
+        App.buildTable(document.getElementById('ml-seg-table'), {
+          columns: [
+            { key: 'key', label: group.label, render: function (r) { return '<span class="cell-strong">' + esc(r.key) + '</span>'; } },
+            { key: 'count', label: 'Trades', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.count); } },
+            { key: 'wins', label: 'Wins', align: 'right', type: 'num', tnum: true, render: function (r) { return App.fmtNum(r.wins); } },
+            { key: 'losses', label: 'Losses', align: 'right', type: 'num', tnum: true, render: function (r) { return r.losses ? '<span class="text-negative">' + App.fmtNum(r.losses) + '</span>' : '0'; } },
+            { key: 'win_rate', label: 'Win Rate', align: 'right', type: 'num', tnum: true, render: function (r) {
+              var wr = Number(r.win_rate || 0);
+              return '<span class="ml-wr"><span class="ml-wr-track"><span class="ml-wr-fill ' + (wr >= D.summary.base_win_rate ? 'pos' : 'neg') + '" style="width:' + Math.max(2, Math.min(100, wr)) + '%"></span></span>' + pct(wr, 1) + '</span>';
+            } },
+            { key: 'avg_profit_pct', label: 'Avg Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.avg_profit_pct) + '">' + signed(r.avg_profit_pct, 2) + '%</span>'; } },
+            { key: 'total_profit_pct', label: 'Total Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.total_profit_pct) + '">' + signed(r.total_profit_pct, 2) + '%</span>'; } }
+          ],
+          rows: group.rows, rowKey: function (r) { return r.key; }, defaultSort: null, pageSize: 30,
+          emptyTitle: 'No segment rows', emptyMsg: 'Nothing to show for this dimension.',
+        });
+      }
+      segTabs.querySelectorAll('[data-seg-index]').forEach(function (b) {
+        var idx = Number(b.getAttribute('data-seg-index'));
+        if (!isFinite(idx) || Math.floor(idx) !== idx || idx < 0 || idx >= SEG_TABS.length) return;
+        b.addEventListener('click', function () {
+          segTabs.querySelectorAll('button').forEach(function (x) { x.className = 'btn btn-sm btn-ghost'; });
+          b.className = 'btn btn-sm';
+          showSeg(SEG_TABS[idx].key);
+        });
+      });
+      showSeg('exchange');
+    }
+
+    /* ------------------------------------------------ predictions */
+    function renderPredictions() {
+      var preds = D.predictions || [];
+      var state = { q: '', exchange: '', outcome: '', minProb: '' };
+      body.innerHTML =
+        '<div class="ml-card">' +
+        '<div class="ml-card-head"><div><h3>Out-of-fold predictions</h3>' +
+        '<div class="ml-card-sub">Every realized trade scored by a fold whose training data excluded its symbol. Not live scoring.</div></div></div>' +
+        '<div class="ml-filter-bar">' +
+          '<div class="search" style="flex:1;min-width:180px;max-width:280px"><span class="search-ico">' + App.icons.search + '</span>' +
+            '<input class="input" id="pred-q" type="search" placeholder="Search symbol…" aria-label="Search symbol"></div>' +
+          '<select class="input ml-filter-select" id="pred-exch" aria-label="Exchange"><option value="">All exchanges</option><option value="Binance">Binance</option><option value="Coinbase">Coinbase</option></select>' +
+          '<select class="input ml-filter-select" id="pred-outcome" aria-label="Outcome"><option value="">All outcomes</option><option value="win">Win</option><option value="loss">Loss</option></select>' +
+          '<select class="input ml-filter-select" id="pred-prob" aria-label="Min probability"><option value="">Any P(win)</option><option value="0.5">P(win) ≥ 50%</option><option value="0.8">P(win) ≥ 80%</option><option value="0.9">P(win) ≥ 90%</option></select>' +
+          '<span class="ml-filter-count" id="pred-count"></span>' +
+        '</div>' +
+        '<div id="pred-table"></div>' +
+        '<div class="ml-note">Probability comes from the sigmoid-calibrated ' + esc(D.best_label) + ' model. Use the search and filters to inspect where the model is confident or wrong.</div>' +
+        '</div>';
+
+      var tableMount = document.getElementById('pred-table');
+      var countEl = document.getElementById('pred-count');
+      function filtered() {
+        var q = state.q.toUpperCase();
+        var ex = state.exchange;
+        var out = state.outcome;
+        var minP = state.minProb === '' ? -1 : Number(state.minProb);
+        return preds.filter(function (r) {
+          if (q && String(r.symbol || '').toUpperCase().indexOf(q) < 0) return false;
+          if (ex && App.exchangeKind(r.exchange) !== ex.toLowerCase()) return false;
+          if (out && r.outcome !== out) return false;
+          if (minP >= 0 && Number(r.prob) < minP) return false;
+          return true;
+        });
+      }
+      function renderRows() {
+        var rows = filtered();
+        countEl.textContent = App.fmtNum(rows.length) + ' of ' + App.fmtNum(preds.length) + ' trades';
+        App.buildTable(tableMount, {
+          columns: [
+            { key: 'date', label: 'Date (UTC)', type: 'date', render: function (r) { return App.esc(String(r.date || '').slice(0, 16)); } },
+            { key: 'symbol', label: 'Symbol', render: function (r) { return '<span class="sym-badge">' + App.symIcon(r.symbol) + '<span class="cell-strong">' + App.esc(r.symbol) + '</span></span>'; } },
+            { key: 'exchange', label: 'Exchange', render: function (r) { return App.exchangeBadge(r.exchange); } },
+            { key: 'method', label: 'Gate', render: function (r) { return App.esc(r.method || '—'); } },
+            { key: 'prob', label: 'P(win)', align: 'right', type: 'num', tnum: true, render: function (r) {
+              var p = Number(r.prob) * 100;
+              return '<span class="ml-wr"><span class="ml-wr-track"><span class="ml-wr-fill ' + (p >= 50 ? 'pos' : 'neg') + '" style="width:' + Math.max(2, Math.min(100, p)) + '%"></span></span>' + p.toFixed(1) + '%</span>';
+            } },
+            { key: 'pred', label: 'Prediction', render: function (r) {
+              return Number(r.prob) >= 0.5 ? '<span class="badge badge-win">Win</span>' : '<span class="badge badge-loss">Loss</span>';
+            } },
+            { key: 'outcome', label: 'Actual', render: function (r) { return App.badgeOutcome(r.outcome); } },
+            { key: 'profit_pct', label: 'Profit', align: 'right', type: 'num', tnum: true, render: function (r) { return '<span class="' + App.pnlClass(r.profit_pct) + '">' + signed(r.profit_pct, 2) + '%</span>'; } }
+          ],
+          rows: rows, rowKey: function (r) { return String(r.id); }, defaultSort: 'prob', defaultDir: 'desc', pageSize: 40,
+          emptyTitle: 'No matching predictions', emptyMsg: 'Adjust the symbol search or filters.',
+        });
+      }
+      var timer = null;
+      function debouncedRender() { clearTimeout(timer); timer = setTimeout(renderRows, 120); }
+      document.getElementById('pred-q').addEventListener('input', function (e) { state.q = e.target.value || ''; debouncedRender(); });
+      document.getElementById('pred-exch').addEventListener('change', function (e) {
+        var k = e.target.value; state.exchange = k === 'Binance' || k === 'Coinbase' ? k : ''; renderRows();
+      });
+      document.getElementById('pred-outcome').addEventListener('change', function (e) {
+        var v = e.target.value; state.outcome = v === 'win' || v === 'loss' ? v : ''; renderRows();
+      });
+      document.getElementById('pred-prob').addEventListener('change', function (e) {
+        var v = e.target.value; state.minProb = v; renderRows();
+      });
+      renderRows();
+    }
+
+    renderTab('overview');
+  });
+})();
+</script>
+</body>
+</html>

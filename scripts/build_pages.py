@@ -17,6 +17,7 @@ HTML_PAGES = (
     "trades.html",
     "open-trades.html",
     "performance.html",
+    "ml-analysis.html",
     "symbols.html",
     "terms.html",
 )

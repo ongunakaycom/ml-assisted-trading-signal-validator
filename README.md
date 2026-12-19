@@ -23,6 +23,7 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 | [Trades](trades.html) | All realized trades with symbol/method/outcome filters |
 | [Open Trades](open-trades.html) | Currently open positions (unrealized PnL, holding age, `imbalance_pct`, `confidence`, `ai_reasoning`) |
 | [Performance](performance.html) | Win rate & profit by method and by month |
+| [ML Analysis](ml-analysis.html) | Leakage-safe model validation, calibration, feature importance, drift checks, segments and OOF predictions |
 | [Symbols](symbols.html) | Performance aggregated by base symbol |
 
 ---
@@ -54,6 +55,14 @@ Streaming telemetry (`/api/stream`) is retired platform-wide; the proxy returns 
 - `overall.json`, `methods.json`, `monthly.json`, `symbols.json`, `counts.json`
 - `trades.json`, `trades_realized.json`, `open_trades.json`, `active_signals.json`
 - `whitelist.json`, `funnel.json`
+
+ML analysis snapshot (static, lazily loaded only by `/ml-analysis`):
+
+```powershell
+python scripts/ml_analysis.py
+```
+
+This reads realized trades from `data/trade_history.db`, trains logistic regression / HistGradientBoosting / Random Forest / XGBoost with symbol-grouped cross-validation and sigmoid calibration, and writes `static/data/ml_analysis.json`. Cloudflare Workers AI is intentionally not used for tabular training; it is an LLM inference service, not a reproducible model-training environment.
 
 Run before committing if you want to refresh the offline fallback:
 

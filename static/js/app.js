@@ -678,6 +678,7 @@
     tradingview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 4-6"/></svg>',
     telegram: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.6 18.7 19.9c-.24 1.07-.88 1.33-1.78.83l-4.9-3.62-2.37 2.28c-.26.26-.48.48-.99.48l.35-5.01 9.13-8.25c.4-.35-.09-.55-.61-.2L6.27 13.1l-4.84-1.51c-1.05-.33-1.07-1.05.22-1.55L20.2 3.1c.88-.33 1.65.2 1.37 1.5z"/></svg>',
     terms: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
+    ml: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M7.5 14l3-4 2.5 2 3-5 3 4"/><circle cx="13" cy="12" r="0.8" fill="currentColor"/></svg>',
   };
 
   var NAV = [
@@ -685,6 +686,7 @@
     { key: 'open', label: 'Open Positions', href: 'open-trades.html', icon: ICO.open },
     { key: 'trades', label: 'Trade History', href: 'trades.html', icon: ICO.trades },
     { key: 'perf', label: 'Performance', href: 'performance.html', icon: ICO.perf },
+    { key: 'ml', label: 'ML Analysis', href: 'ml-analysis.html', icon: ICO.ml },
     { key: 'symbols', label: 'Symbols', href: 'symbols.html', icon: ICO.symbols },
   ];
   function navMeta(key) { for (var i = 0; i < NAV.length; i++) if (NAV[i].key === key) return NAV[i]; return NAV[0]; }
