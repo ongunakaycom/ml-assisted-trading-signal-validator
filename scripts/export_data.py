@@ -13,9 +13,21 @@ conn.row_factory = sqlite3.Row
 
 def export(table, file_name, order_by=None, where=None, params=()):
     cur = conn.cursor()
+    # Defense in depth: delisted markets never reach any static snapshot,
+    # even if a stale row somehow reappears in the SQLite database.
+    cur.execute(f'PRAGMA table_info({table})')
+    cols = {r[1] for r in cur.fetchall()}
+    exclusion = []
+    for col in ('symbol', 'base_symbol'):
+        if col in cols:
+            exclusion.append(f"COALESCE({col}, '') NOT LIKE '%币安人生%'")
     sql = f'SELECT * FROM {table}'
+    clauses = []
     if where:
-        sql += f' WHERE {where}'
+        clauses.append(f'({where})')
+    clauses.extend(exclusion)
+    if clauses:
+        sql += ' WHERE ' + ' AND '.join(clauses)
     if order_by:
         sql += f' ORDER BY {order_by}'
     cur.execute(sql, params)
@@ -43,6 +55,7 @@ export('whitelist', 'whitelist.json', order_by='symbol')
 
 # Aggregates computed in Python
 cur = conn.cursor()
+NO_DELISTED = " AND COALESCE(symbol, '') NOT LIKE '%币安人生%' AND COALESCE(base_symbol, '') NOT LIKE '%币安人生%'"
 
 # Overall stats (realized)
 cur.execute('''
@@ -52,7 +65,7 @@ cur.execute('''
            ROUND(AVG(profit_pct), 2) as avg_profit,
            ROUND(SUM(profit_pct), 2) as total_profit
     FROM trades WHERE outcome IN ('win', 'loss')
-''')
+''' + NO_DELISTED)
 row = cur.fetchone()
 overall = dict(row)
 total = overall['total'] or 0
@@ -71,6 +84,7 @@ cur.execute('''
            ROUND(SUM(profit_pct), 2) as total_profit,
            ROUND(AVG(duration_hours), 2) as avg_duration_hours
     FROM trades WHERE outcome IN ('win', 'loss')
+''' + NO_DELISTED + '''
     GROUP BY method ORDER BY count DESC
 ''')
 methods = [dict(r) for r in cur.fetchall()]
@@ -85,6 +99,7 @@ cur.execute('''
            ROUND(SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) as win_rate,
            ROUND(SUM(profit_pct), 2) as total_profit
     FROM trades WHERE outcome IN ('win', 'loss')
+''' + NO_DELISTED + '''
     GROUP BY month ORDER BY month DESC
 ''')
 monthly = [dict(r) for r in cur.fetchall()]
@@ -102,6 +117,7 @@ cur.execute('''
            ROUND(SUM(profit_pct), 2) as total_profit,
            MAX(date) as last_trade
     FROM trades WHERE outcome IN ('win', 'loss')
+''' + NO_DELISTED + '''
     GROUP BY base_symbol ORDER BY total DESC
 ''')
 symbols = [dict(r) for r in cur.fetchall()]

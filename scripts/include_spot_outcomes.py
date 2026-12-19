@@ -51,6 +51,9 @@ EXCLUDED_TEST = {
     ("AURORA/USDC", "2026-10-05 20:52:27"),
 }
 
+# Delisted / invalid markets that must never appear in the DB or exports.
+EXCLUDED_SYMBOLS = {"币安人生/USDC", "币安人生USDC", "币安人生"}
+
 
 def fnum(v):
     if v is None:
@@ -135,7 +138,8 @@ def main():
         return cands[0] if len(cands) == 1 else None
 
     stats = {"updated_realized": 0, "inserted_realized": 0,
-             "updated_cancelled": 0, "skipped_ambig": 0, "skipped_non_spot": 0}
+             "updated_cancelled": 0, "skipped_ambig": 0, "skipped_non_spot": 0,
+             "skipped_delisted": 0}
     now = time.strftime("%Y-%m-%d %H:%M:%S")
     new_ids = []
 
@@ -149,6 +153,15 @@ def main():
         raw = (r.get("Status") or "").strip()
         key = raw.lower()
         existing = find_row(symbol, date, ex)
+
+        if symbol in EXCLUDED_SYMBOLS or base_symbol(symbol) in EXCLUDED_SYMBOLS:
+            # Delisted market: purge it if a previous run imported it and never
+            # insert it again, regardless of the CSV row's status.
+            if existing:
+                cur.execute("DELETE FROM trades WHERE id=?", (existing["id"],))
+                cur.execute("DELETE FROM signal_intel WHERE trade_id=?", (existing["id"],))
+            stats["skipped_delisted"] += 1
+            continue
 
         if key in CANCELLED:
             if existing and existing["status"] != "MANUAL_CANCEL":
