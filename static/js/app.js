@@ -252,8 +252,20 @@
   function liveTrades() {
     var now = Date.now();
     if (_tradesCache && now - _tradesAt < 10000) return Promise.resolve(_tradesCache);
-    return fetchLive('trades?limit=2000').then(function (res) {
-      var rows = ((res && res.rows) || []).map(normalizeTrade);
+    var PAGE = 1000;
+    function page(offset) { return fetchLive('trades?limit=' + PAGE + '&offset=' + offset); }
+    return page(0).then(function (first) {
+      var raw = (first && first.rows) || [];
+      var total = Number(first && first.total);
+      if (!isFinite(total) || total <= raw.length || !raw.length) return raw;
+      var offsets = [];
+      for (var off = raw.length; off < total; off += PAGE) offsets.push(off);
+      return Promise.all(offsets.map(page)).then(function (pages) {
+        pages.forEach(function (p2) { raw = raw.concat((p2 && p2.rows) || []); });
+        return raw;
+      });
+    }).then(function (raw) {
+      var rows = raw.map(normalizeTrade);
       _tradesCache = rows; _tradesAt = Date.now(); return rows;
     });
   }
