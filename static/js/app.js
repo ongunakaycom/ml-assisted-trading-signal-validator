@@ -790,6 +790,7 @@
   function renderShell(activeKey) {
     var u = state.user || {};
     var effRole = state.role || u.role || 'free';
+    var wsName = effRole === 'admin' ? 'Admin Interface' : (effRole === 'pro' ? 'Pro Workspace' : '');
     var nav = NAV.map(function (n, idx) {
       var active = n.key === activeKey ? 'active' : '';
       return '<button class="nav-item ' + active + '" data-nav-index="' + idx + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
@@ -803,7 +804,7 @@
         '</div>' +
         '<div class="ws-dropdown" title="Workspace">' +
           '<div class="ws-avatar">AI</div>' +
-          '<div class="ws-meta"><div class="ws-title">Workspaces</div><div class="ws-name">Admin Interface</div></div>' +
+          '<div class="ws-meta"><div class="ws-title">Workspaces</div>' + (wsName ? '<div class="ws-name">' + esc(wsName) + '</div>' : '') + '</div>' +
           '<span class="chev">' + ICO.chevron + '</span>' +
         '</div>' +
         '<nav class="nav">' +
@@ -971,6 +972,13 @@
   /* --------------------------------------------------------------- boot */
   async function boot(activeKey, renderContent) {
     var ident = await loadIdentity();
+    // Sıkı auth gate: oturum (Admin cookie veya geçerli Pro Bearer token) yoksa
+    // anonim ziyaretçiyi doğrudan giriş sayfasına yönlendir.
+    if (ident.source === 'none') {
+      var next = location.pathname.split('/').pop() || 'dashboard.html';
+      location.replace('./login.html?next=' + encodeURIComponent(next));
+      return;
+    }
     document.body.innerHTML = renderShell(activeKey);
     mountShell();
     var content = document.getElementById('app-content');

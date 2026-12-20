@@ -113,12 +113,10 @@ export async function onRequest(context) {
     // roles from the browser; the backend re-verifies everything.
     headers.set("Authorization", `Bearer ${clientToken}`);
   } else {
-    // 3. No client identity: anonymous free view via server-side legacy token.
-    const token = env.TELEMETRY_API_TOKEN;
-    if (!token) {
-      return json({ error: "telemetry_not_configured", message: "Telemetry backend not configured." }, 503);
-    }
-    headers.set("Authorization", `Bearer ${token}`);
+    // 3. No client identity (no msv_session cookie, no Bearer token): deny.
+    // Do NOT fall back to the server-side TELEMETRY_API_TOKEN — that would
+    // leak database data to anonymous visitors.
+    return json({ error: "unauthenticated", message: "Authentication required." }, 401);
   }
 
   const upstreamReq = new Request(upstreamUrl, {
