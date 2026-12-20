@@ -973,3 +973,22 @@ table.data .cell-strong { color: var(--text-primary); font-weight: 700; }
   .ml-filter-count { margin-left: 0; }
   .ml-filter-select { min-width: 130px; }
 }
+
+/* ==========================================================================
+   Pro lock overlay (free-view gating for Open Positions / ML Analysis)
+   ========================================================================== */
+.pro-lock {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 40vh; padding: 24px;
+}
+.pro-lock-card {
+  background: var(--bg-surface); border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+  padding: 40px 28px; max-width: 420px; width: 100%; text-align: center;
+}
+.pro-lock-ico { font-size: 42px; line-height: 1; margin-bottom: 14px; display: block; }
+.pro-lock-card h3 { font-size: var(--fs-lg); margin: 0 0 10px; color: var(--text-primary); }
+.pro-lock-card p { color: var(--text-secondary); margin: 0 0 18px; line-height: 1.6; }
+.pro-lock-actions { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.pro-lock-hint { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.5; }
+.pro-lock-hint code { background: var(--bg-subtle); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
