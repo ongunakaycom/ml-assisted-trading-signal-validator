@@ -4,14 +4,12 @@ import { dbFirst } from "../../_lib/db.js";
 const DEFAULT_UPSTREAM = "https://coinbase-bot.fly.dev";
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 
-// Upstream paths that require the admin role (all telemetry serves admin dashboard data).
-const ADMIN_PATHS = new Set([
-  "overview",
-  "signals/live",
-  "trades",
-  "funnel",
-  "logs/recent",
-]);
+// Upstream paths: role enforcement happens on the backend (signed Bearer token
+// or forwarded verified identity). The BFF only decides *which* credentials to
+// forward: a valid msv_session cookie (admin override) wins, otherwise a
+// client-supplied Bearer token is passed through verbatim, and with neither the
+// BFF's own server-side TELEMETRY_API_TOKEN is forwarded so anonymous visitors
+// get the free (closed-trades + summary) view.
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -24,6 +22,12 @@ function getSessionId(request) {
   const cookie = request.headers.get("Cookie") || "";
   const match = cookie.match(/(?:^|;\s*)msv_session=([^;]+)/);
   return match ? match[1] : null;
+}
+
+function getBearerToken(request) {
+  const auth = request.headers.get("Authorization") || "";
+  if (/^Bearer\s+/i.test(auth)) return auth.trim().slice(7);
+  return null;
 }
 
 // Validate session cookie against D1. Returns {email, role} or null.
@@ -71,45 +75,50 @@ export async function onRequest(context) {
     return json({ error: "stream_disabled" }, 410);
   }
 
-  // 1. Enforce valid, non-expired session with email_verified === 1.
   const sessionId = getSessionId(request);
-  const user = await validateSession(env, sessionId);
-  if (!user) {
-    return json({ error: "unauthenticated", message: "Valid session required." }, 401);
-  }
+  const clientToken = getBearerToken(request);
+  const session = await validateSession(env, sessionId);
 
-  // 2. Role check: admin required for telemetry endpoints.
-  if (ADMIN_PATHS.has(path) && user.role !== "admin") {
-    return json({ error: "forbidden", message: "Admin role required." }, 403);
-  }
-
-  // 3. Upstream token must be configured on the Edge (never exposed to browser).
-  const token = env.TELEMETRY_API_TOKEN;
-  if (!token) {
-    return json({ error: "telemetry_not_configured", message: "Telemetry backend not configured." }, 503);
-  }
-
-  // 4. Sign forwarded user identity (HMAC-SHA256 so backend can verify it).
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signaturePayload = `${user.email}|${user.role}|${timestamp}`;
-  const signature = await hmacSignHex(token, signaturePayload);
-
-  // 5. Build upstream URL: /api/telemetry/<path> → <upstream>/api/<path>
   const upstreamBase = String(env.TELEMETRY_UPSTREAM_URL || DEFAULT_UPSTREAM).replace(/\/+$/, "");
   const upstreamUrl = `${upstreamBase}/api/${path}${url.search}`;
 
   const headers = new Headers();
-  headers.set("Authorization", `Bearer ${token}`);
-  headers.set("X-Auth-Verified", "true");
-  headers.set("X-Auth-User-Email", user.email);
-  headers.set("X-Auth-User-Role", user.role);
-  headers.set("X-Auth-Timestamp", timestamp);
-  headers.set("X-Auth-Signature", signature);
 
   // Forward the original client IP so the backend's per-IP rate limiting applies correctly.
   const clientIp = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "";
   if (clientIp) {
     headers.set("Fly-Client-IP", clientIp);
+  }
+
+  if (session) {
+    // 1. Cloudflare BFF admin session (existing flow): sign forwarded identity
+    // with the server secret; backend's X-Auth-* verification overrides the
+    // role to admin. Authorization uses the legacy TELEMETRY_API_TOKEN.
+    const token = env.TELEMETRY_API_TOKEN;
+    if (!token) {
+      return json({ error: "telemetry_not_configured", message: "Telemetry backend not configured." }, 503);
+    }
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const signaturePayload = `${session.email}|${session.role}|${timestamp}`;
+    const signature = await hmacSignHex(token, signaturePayload);
+    headers.set("Authorization", `Bearer ${token}`);
+    headers.set("X-Auth-Verified", "true");
+    headers.set("X-Auth-User-Email", session.email);
+    headers.set("X-Auth-User-Role", session.role);
+    headers.set("X-Auth-Timestamp", timestamp);
+    headers.set("X-Auth-Signature", signature);
+  } else if (clientToken) {
+    // 2. Client-supplied signed session token (Pro): pass through verbatim so
+    // the backend verifies the HMAC and enforces the token's role. Never trust
+    // roles from the browser; the backend re-verifies everything.
+    headers.set("Authorization", `Bearer ${clientToken}`);
+  } else {
+    // 3. No client identity: anonymous free view via server-side legacy token.
+    const token = env.TELEMETRY_API_TOKEN;
+    if (!token) {
+      return json({ error: "telemetry_not_configured", message: "Telemetry backend not configured." }, 503);
+    }
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const upstreamReq = new Request(upstreamUrl, {
@@ -126,7 +135,7 @@ export async function onRequest(context) {
     return json({ error: "upstream_unreachable", message: err.message }, 502);
   }
 
-  // Pass the REST response through unchanged.
+  // Pass the REST response through unchanged (status/body/headers).
   const responseHeaders = new Headers(upstreamRes.headers);
   responseHeaders.set("Access-Control-Allow-Origin", "*"); // same-origin Pages; harmless
   responseHeaders.set("X-Content-Type-Options", "nosniff");

@@ -11,6 +11,9 @@
 
   var state = {
     user: null,
+    token: null,
+    role: null,
+    tgId: null,
     authRequired: false,
     tickerTimer: null,
     healthTimer: null,
@@ -209,16 +212,22 @@
     try { data = await res.json(); } catch (e) { data = null; }
     return { ok: res.ok, status: res.status, data: data };
   }
-  async function checkSession() {
+  async function loadIdentity() {
+    // 1) Signed session token (Pro flow) takes precedence.
+    var token = loadStoredToken();
+    if (token) return { role: state.role, tgId: state.tgId, source: 'token' };
+    // 2) Fall back to existing Cloudflare BFF admin session (msv_session cookie).
     try {
       var r = await authReq('/me');
       if (r.ok && r.data && r.data.authenticated !== false) {
         state.user = r.data.user || r.data;
-        return state.user;
+        state.role = state.user.role;
+        return { role: state.role, source: 'cookie' };
       }
     } catch (e) { /* ignore */ }
     state.user = null;
-    return null;
+    state.role = null;
+    return { role: null, source: 'none' };
   }
   async function login(email, password, remember) {
     var r = await authReq('/login', { method: 'POST', body: { email: email, password: password, remember_me: !!remember } });
@@ -232,11 +241,55 @@
     return authReq('/resend-verification', { method: 'POST', body: { email: email } });
   }
   async function logout() {
+    clearToken();
     try { await authReq('/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
     state.user = null;
+    state.role = null;
     stopLive();
   }
   function user() { return state.user; }
+
+  /* --------------------------------------------------------------- token (signed session, Pro flow) */
+  function TOKEN_KEY() { return 'msv_session_token'; }
+  function decodeToken(token) {
+    if (!token) return null;
+    var parts = String(token).split('|');
+    if (parts.length !== 4) return null;
+    var userId = Number(parts[0]), exp = Number(parts[1]), role = parts[2];
+    if (!isFinite(userId) || !isFinite(exp) || !role) return null;
+    if (Date.now() > exp * 1000) return null; // expired client-side
+    return { userId: userId, exp: exp, role: role };
+  }
+  function loadStoredToken() {
+    var token = null;
+    try { token = localStorage.getItem(TOKEN_KEY()); } catch (e) { return null; }
+    if (!token) return null;
+    var d = decodeToken(token);
+    if (!d) { clearToken(); return null; }
+    state.token = token;
+    state.role = d.role;
+    state.tgId = d.userId;
+    return token;
+  }
+  function setToken(token) {
+    try { localStorage.setItem(TOKEN_KEY(), token); } catch (e) {}
+    var d = decodeToken(token);
+    state.token = token;
+    state.role = d ? d.role : null;
+    state.tgId = d ? d.userId : null;
+  }
+  function clearToken() {
+    try { localStorage.removeItem(TOKEN_KEY()); } catch (e) {}
+    state.token = null;
+    state.role = null;
+    state.tgId = null;
+  }
+  function isPro() { var r = state.role; return r === 'pro' || r === 'admin'; }
+  function authHeaders() {
+    var h = {};
+    if (state.token) h['Authorization'] = 'Bearer ' + state.token;
+    return h;
+  }
 
   /* --------------------------------------------------------------- live data */
   function fetchLive(path, opts) {
@@ -245,14 +298,15 @@
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, opts.timeout || 6000) : null;
     return fetch(API_BASE + '/' + String(path).replace(/^\/+/, ''), {
-      headers: opts.headers || {},
+      headers: Object.assign({}, opts.headers || {}, authHeaders()),
       credentials: 'include',
       cache: 'no-store',
       signal: ctrl ? ctrl.signal : undefined,
     }).then(function (res) {
       if (timer) clearTimeout(timer);
       if (res.status === 401 || res.status === 403) {
-        state.authRequired = true; stopLive();
+        // Token expired / insufficient role: fall back to Free view silently.
+        clearToken(); stopLive();
         throw new Error('auth ' + res.status);
       }
       if (!res.ok) throw new Error('api ' + res.status);
@@ -735,6 +789,7 @@
 
   function renderShell(activeKey) {
     var u = state.user || {};
+    var effRole = state.role || u.role || 'free';
     var nav = NAV.map(function (n, idx) {
       var active = n.key === activeKey ? 'active' : '';
       return '<button class="nav-item ' + active + '" data-nav-index="' + idx + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
@@ -782,7 +837,7 @@
             '<button class="icon-btn" id="bell-btn" title="Alerts">' + ICO.bell + '<span class="notif-dot"></span></button>' +
             '<button class="avatar-btn" id="avatar-btn" aria-haspopup="true" aria-expanded="false">' +
               '<span class="avatar">' + esc(initials(u)) + '</span>' +
-              '<span class="avatar-meta"><span class="avatar-name">' + esc((u.display_name || u.email || 'User').split('@')[0]) + '</span><span class="avatar-role">' + esc(u.role || 'viewer') + '</span></span>' +
+              '<span class="avatar-meta"><span class="avatar-name">' + esc((u.display_name || u.email || 'User').split('@')[0]) + '</span><span class="avatar-role">' + esc(effRole) + '</span></span>' +
             '</button>' +
           '</div>' +
           '<div class="popover" id="profile-popover">' +
@@ -792,7 +847,7 @@
             '</div>' +
             '<div class="popover-meta">' +
               '<div class="meta-chip"><div class="mc-label">UID</div><div class="mc-val">' + esc(uid(u)) + '</div></div>' +
-              '<div class="meta-chip"><div class="mc-label">Role</div><div class="mc-val" style="text-transform:capitalize">' + esc(u.role || 'viewer') + '</div></div>' +
+              '<div class="meta-chip"><div class="mc-label">Role</div><div class="mc-val" style="text-transform:capitalize">' + esc(effRole) + '</div></div>' +
             '</div>' +
             '<div class="popover-list">' +
               '<button class="popover-item" id="theme-toggle-item"><span>' + ICO.moon + '</span><span class="pi-spacer">Dark Mode</span><label class="switch"><input type="checkbox" id="theme-switch"><span class="track"></span></label></button>' +
@@ -869,7 +924,7 @@
   }
   function closeMobileNav() { var s = document.getElementById('app-shell'); if (s) s.classList.remove('sidebar-open'); var b = document.getElementById('backdrop'); if (b) b.classList.remove('open'); }
 
-  function doLogout() { logout().then(function () { location.replace('./login.html'); }); }
+  function doLogout() { logout().then(function () { location.replace('./index.html'); }); }
 
   /* --------------------------------------------------------------- tickers */
   function renderTickers(t) {
@@ -897,26 +952,50 @@
     }
   }
 
+  function proLock() {
+    return '' +
+    '<div class="pro-lock">' +
+      '<div class="pro-lock-card">' +
+        '<div class="pro-lock-ico">🔒</div>' +
+        '<h3>Bu bölüm Pro aboneliği gerektirir</h3>' +
+        '<p>Canlı sinyaller, açık pozisyonlar, ML analizi ve funnel raporları aktif VIP aboneliği ile kilidi açılır.</p>' +
+        '<div class="pro-lock-actions">' +
+          '<a class="btn btn-lg btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/ay)</a>' +
+          '<button class="btn btn-soft btn-lg btn-block" id="pro-code-btn">Zaten VIP\'im — Telegram Kodu ile Giriş Yap</button>' +
+        '</div>' +
+        '<p class="pro-lock-hint">Kod almak için Telegram\'da <b>@cryptosignaladminbot</b>\'a <code>/web</code> yazın, ardından burada 6 hanelik kodu girin.</p>' +
+      '</div>' +
+    '</div>';
+  }
+
   /* --------------------------------------------------------------- boot */
   async function boot(activeKey, renderContent) {
-    var u = await checkSession();
-    if (!u) {
-      var next = location.pathname.split('/').pop() || 'dashboard.html';
-      location.replace('./login.html?next=' + encodeURIComponent(next));
-      return;
-    }
+    var ident = await loadIdentity();
     document.body.innerHTML = renderShell(activeKey);
     mountShell();
     var content = document.getElementById('app-content');
-    try { await renderContent(content, u); }
+    try {
+      // Pro-gated sections: lock for Free users (API enforces this too).
+      if ((activeKey === 'open' || activeKey === 'ml') && !isPro()) {
+        content.innerHTML = proLock();
+        var btn = document.getElementById('pro-code-btn');
+        if (btn) btn.addEventListener('click', function () {
+          var next = location.pathname.split('/').pop() || 'dashboard.html';
+          location.replace('./code.html?next=' + encodeURIComponent(next));
+        });
+        return;
+      }
+      await renderContent(content, ident);
+    }
     catch (e) { content.innerHTML = emptyState('Could not load data', 'The telemetry API is unavailable right now. Please retry shortly.'); }
   }
 
   /* --------------------------------------------------------------- export */
   var App = {
     // auth
-    checkSession: checkSession, login: login, register: register, resendVerification: resendVerification,
+    checkSession: loadIdentity, loadIdentity: loadIdentity, login: login, register: register, resendVerification: resendVerification,
     logout: logout, user: user, doLogout: doLogout,
+    setToken: setToken, clearToken: clearToken, loadStoredToken: loadStoredToken, isPro: isPro,
     // data
     fetchLive: fetchLive, fetchMapped: fetchMapped, fetchSnapshot: fetchSnapshot,
     liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,

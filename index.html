@@ -277,8 +277,8 @@
     });
   }
 
-  // Landing is public; authenticated visitors go straight to their workspace.
-  App.checkSession().then(function (u) { if (u) location.replace('/dashboard'); });
+  // Landing is public; authenticated (Pro/Admin) visitors go straight to their workspace.
+  App.checkSession().then(function (u) { if (u && u.role) location.replace('/dashboard'); });
 })();
 </script>
 </body>

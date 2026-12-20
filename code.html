@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Telegram Kodu ile Giriş — Crypto Signals Channel Workspace</title>
+  <meta name="description" content="Giriş yapmak için Telegram\'daki @cryptosignaladminbot\'dan aldığınız 6 hanelik web kodunu girin. Pro aboneliği ile canlı sinyalleri, açık pozisyonları ve ML analizini kilidi açın.">
+  <link rel="canonical" href="https://msv-signal-validator.pages.dev/code">
+  <meta name="robots" content="noindex, follow">
+  <meta property="og:site_name" content="Crypto Signals Channel">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Telegram Kodu ile Giriş — Crypto Signals Channel Workspace">
+  <meta property="og:description" content="6 hanelik Telegram web kodu ile Pro erişim kodunu doğrulayın.">
+  <meta property="og:url" content="https://msv-signal-validator.pages.dev/code">
+  <meta property="og:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Telegram Kodu ile Giriş — Crypto Signals Channel Workspace">
+  <meta name="twitter:description" content="6 hanelik Telegram web kodu ile Pro erişim kodunu doğrulayın.">
+  <meta name="twitter:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
+  <link rel="apple-touch-icon" href="/images/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="./static/css/style.css?v=10">
+  <link rel="preload" href="./static/js/app.js?v=16" as="script">
+</head>
+<body>
+<div class="auth-shell">
+  <!-- Showcase column -->
+  <section class="auth-showcase" aria-hidden="true">
+    <div class="auth-brand">
+      <img src="/images/logo.jpg" alt="Crypto Signals Channel logo" class="brand-logo" width="34" height="34">
+      <span>ML Signal Validator</span>
+    </div>
+
+    <div class="auth-hero">
+      <h1>Pro erişimi kilidi aç</h1>
+      <p>Canlı sinyaller, açık pozisyonlar, ML analizi ve funnel raporları aktif VIP aboneliği ile kullanılabilir.</p>
+
+      <div class="auth-preview">
+        <div class="preview-card">
+          <div class="coin" style="background:#f59e0b;">BTC</div>
+          <div class="pc-body">
+            <div class="pc-sym">BTC / USDC</div>
+            <div class="pc-sub">Long · Confidence 92%</div>
+          </div>
+          <div class="pc-metric">
+            <div class="big text-positive tnum">+2.60%</div>
+            <div class="small text-muted">Target TP</div>
+          </div>
+        </div>
+        <div class="preview-card">
+          <div class="coin" style="background:#627eea;">ETH</div>
+          <div class="pc-body">
+            <div class="pc-sym">ETH / USDC</div>
+            <div class="pc-sub">Long · Confidence 88%</div>
+          </div>
+          <div class="pc-metric">
+            <div class="big text-positive tnum">+1.85%</div>
+            <div class="small text-muted">Target TP</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-pills">
+        <span class="strategy-pill">⚡ Canlı Sinyaller</span>
+        <span class="strategy-pill">📈 Açık Pozisyonlar</span>
+        <span class="strategy-pill">🧠 ML Analizi</span>
+        <span class="strategy-pill">🔎 Funnel</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Form column -->
+  <section class="auth-form-side">
+    <div class="auth-card">
+      <div class="auth-head">
+        <h2>Telegram Kodu</h2>
+        <p class="auth-sub">6 hanelik kodu Telegram\'daki bot\'dan alıp buraya girin.</p>
+      </div>
+
+      <div class="alert alert-error" id="code-error" role="alert" style="display:none;"></div>
+
+      <form id="code-form" novalidate>
+        <div class="field">
+          <label for="code">6 hanelik kod</label>
+          <input class="input" type="text" id="code" name="code" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
+          <div class="field-hint">Kod 10 dakika geçerlidir ve tek seferlik kullanılır.</div>
+        </div>
+
+        <button type="submit" class="btn btn-lg btn-block" id="submit-btn">Giriş Yap</button>
+
+        <div class="auth-divider">Henüz VIP değilseniz</div>
+
+        <a class="btn btn-soft btn-lg btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">
+          Abone olmak için bot\'a başlayın →
+        </a>
+
+        <div class="auth-foot">Daha önce giriş yaptınız mı? <a href="./login.html">E-posta ile giriş</a></div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script src="./static/js/app.js?v=16"></script>
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('code-form');
+  var codeEl = document.getElementById('code');
+  var submitBtn = document.getElementById('submit-btn');
+  var errEl = document.getElementById('code-error');
+
+  function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  function clearErr() { errEl.style.display = 'none'; }
+
+  // Pre-fill from ?code= query (deep-link from bot, optional)
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('code')) { codeEl.value = qs.get('code'); }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    clearErr();
+    var code = codeEl.value.trim();
+    if (!code || code.length !== 6 || !/^\d{6}$/.test(code)) { showErr('Lütfen 6 hanelik kodu girin.'); return; }
+    submitBtn.disabled = true; submitBtn.textContent = 'Doğrulanıyor…';
+    try {
+      // Direct cross-origin call to the backend (CORS allows the Pages origin).
+      var res = await fetch('https://coinbase-bot.fly.dev/api/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code }),
+        cache: 'no-store',
+      });
+      var data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (res.ok && data && data.token) {
+        App.setToken(data.token);
+        App.toast('Giriş başarılı. Pro erişim aktif.', 'ok');
+        var next = qs.get('next');
+        location.replace(next ? ('./' + next.replace(/^\.?\//, '')) : './dashboard.html');
+      } else if (res.status === 403) {
+        showErr((data && data.error) === 'invalid_or_expired_code' ? 'Kod geçersiz veya süresi dolmuş. Yeni bir kod için bot\'a /web yazın.'
+          : (data && data.error) === 'subscription_not_active' ? 'Aboneliğiniz aktif değil.'
+          : 'Kod geçersiz.');
+      } else {
+        showErr((data && data.error) || 'Doğrulama başarısız. Lütfen tekrar deneyin.');
+      }
+    } catch (err) {
+      showErr('Ağ hatası. Lütfen tekrar deneyin.');
+    } finally {
+      submitBtn.disabled = false; submitBtn.textContent = 'Giriş Yap';
+    }
+  });
+})();
+</script>
+</body>
+</html>

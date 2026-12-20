@@ -13,6 +13,7 @@ HTML_PAGES = (
     "index.html",
     "login.html",
     "register.html",
+    "code.html",
     "dashboard.html",
     "trades.html",
     "open-trades.html",
