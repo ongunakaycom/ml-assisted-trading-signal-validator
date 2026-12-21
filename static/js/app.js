@@ -8,6 +8,12 @@
   var API_BASE = '/api/telemetry';
   var AUTH_BASE = '/api/auth';
   var SNAPSHOT_BASE = './static/data';
+  // Pro-only static JSON snapshots guarded at the edge by
+  // functions/static/data/[[path]].js. Requests carry the signed Bearer token.
+  var PRO_SNAPSHOTS = {
+    'open_trades.json': 1, 'active_signals.json': 1, 'ml_analysis.json': 1,
+    'funnel.json': 1, 'whitelist.json': 1,
+  };
 
   var state = {
     user: null,
@@ -181,11 +187,40 @@
   /* --------------------------------------------------------------- theme */
   function getTheme() { try { return localStorage.getItem('msv_theme') || 'light'; } catch (e) { return 'light'; } }
   function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    var mode = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', mode);
+    var sw = document.getElementById('theme-switch');
+    if (sw) sw.checked = mode === 'dark';
   }
-  function setTheme(t) { try { localStorage.setItem('msv_theme', t); } catch (e) {} applyTheme(t); }
+  function setTheme(t) { try { localStorage.setItem('msv_theme', t === 'dark' ? 'dark' : 'light'); } catch (e) {} applyTheme(t); }
   function toggleTheme() { var n = getTheme() === 'dark' ? 'light' : 'dark'; setTheme(n); return n; }
   applyTheme(getTheme()); // apply ASAP to avoid flash
+
+  /* --------------------------------------------------------------- prefs */
+  var PREFS_KEY = 'msv_prefs';
+  function getPrefs() {
+    var d = { autoRefresh: true, soundNotifications: false };
+    try {
+      var raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return d;
+      var p = JSON.parse(raw);
+      if (p && typeof p === 'object') {
+        if (p.autoRefresh === false) d.autoRefresh = false;
+        if (p.soundNotifications === true) d.soundNotifications = true;
+      }
+    } catch (e) { /* ignore */ }
+    return d;
+  }
+  function setPref(key, value) {
+    var p = getPrefs();
+    if (key === 'autoRefresh' || key === 'soundNotifications') p[key] = !!value;
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
+    applyPrefs();
+    return p;
+  }
+  function applyPrefs() {
+    if (typeof document !== 'undefined' && document.getElementById('app-shell')) initTickers();
+  }
 
   /* --------------------------------------------------------------- toasts */
   function toast(msg, type) {
@@ -319,10 +354,17 @@
     opts = opts || {};
     if (!opts.force && _snapCache[name]) return Promise.resolve(_snapCache[name]);
     if (_snapInflight[name]) return _snapInflight[name];
+    var headers = {};
+    if (PRO_SNAPSHOTS[name]) Object.assign(headers, authHeaders());
     var p = fetch(SNAPSHOT_BASE + '/' + name, {
+      headers: headers,
       credentials: 'include',
       cache: opts.force ? 'reload' : 'no-cache',
     }).then(function (r) {
+      if (r.status === 401 || r.status === 403) {
+        if (PRO_SNAPSHOTS[name] && state.token) { clearToken(); stopLive(); }
+        throw new Error('snapshot ' + r.status);
+      }
       if (!r.ok) throw new Error('snapshot ' + r.status);
       return r.json();
     }).then(function (d) {
@@ -543,7 +585,139 @@
   }
   function stopLive() {
     if (state.tickerTimer) { clearInterval(state.tickerTimer); state.tickerTimer = null; }
+    if (state.notifTimer) { clearInterval(state.notifTimer); state.notifTimer = null; }
     if (state.healthTimer) { clearInterval(state.healthTimer); state.healthTimer = null; }
+  }
+
+  /* ------------------------------------------- notifications (open signals) */
+  var notifState = { open: [], loaded: false, loading: false, error: null, prevKeys: null };
+
+  function openSignalKey(r) {
+    r = r || {};
+    return [r.symbol || '', r.entry_price != null ? r.entry_price : '', r.date || r.added_at || r.opened_at || ''].join('|');
+  }
+  function playAlertSound() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!state.audioCtx) state.audioCtx = new AC();
+      var ctx = state.audioCtx;
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.3);
+    } catch (e) { /* ignore */ }
+  }
+  function handleOpenSignals(rows) {
+    rows = Array.isArray(rows) ? rows : [];
+    var keys = rows.map(openSignalKey);
+    var prev = notifState.prevKeys;
+    if (prev && rows.length > prev.length) {
+      var known = {};
+      prev.forEach(function (k) { known[k] = 1; });
+      var fresh = keys.filter(function (k) { return !known[k]; });
+      if (fresh.length && getPrefs().soundNotifications) playAlertSound();
+    }
+    notifState.prevKeys = keys;
+    notifState.open = rows;
+    notifState.loaded = true;
+    notifState.error = null;
+  }
+  function renderNotifications() {
+    var body = document.getElementById('bell-body');
+    var sub = document.getElementById('bell-sub');
+    var badge = document.getElementById('bell-badge');
+    var foot = document.getElementById('bell-foot');
+    if (!body) return;
+    if (!isPro()) {
+      if (badge) badge.hidden = true;
+      if (sub) sub.textContent = 'Pro subscription required';
+      body.innerHTML = '' +
+        '<div class="notif-locked">' +
+          '<div class="notif-lock-ico">🔒</div>' +
+          '<h4>Open signal alerts require Pro</h4>' +
+          '<p>Upgrade to track active open signals, entries, and live PnL in real time.</p>' +
+          '<div class="notif-cta">' +
+            '<a class="btn btn-sm btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/mo)</a>' +
+            '<a class="btn btn-soft btn-sm btn-block" href="./code.html?next=open-trades.html">Enter Telegram Code</a>' +
+          '</div>' +
+        '</div>';
+      if (foot) foot.innerHTML = '';
+      return;
+    }
+    var rows = notifState.open || [];
+    if (badge) {
+      badge.hidden = rows.length === 0;
+      badge.textContent = rows.length > 99 ? '99+' : String(rows.length);
+    }
+    if (sub) sub.textContent = rows.length ? (rows.length + ' active open signal' + (rows.length === 1 ? '' : 's')) : 'No active open signals';
+    if (notifState.loading && !notifState.loaded) {
+      body.innerHTML = '<div class="notif-empty"><div class="notif-empty-ico">◔</div><h4>Loading open signals…</h4></div>';
+      if (foot) foot.innerHTML = '';
+      return;
+    }
+    if (notifState.error) {
+      body.innerHTML = '<div class="notif-empty"><div class="notif-empty-ico">!</div><h4>Could not load open signals</h4><p>' + esc(notifState.error) + '</p><button class="btn btn-ghost btn-sm" id="notif-retry" type="button">Retry</button></div>';
+      var retry = document.getElementById('notif-retry');
+      if (retry) retry.addEventListener('click', function (e) { e.stopPropagation(); refreshOpenSignals(true); });
+      if (foot) foot.innerHTML = '';
+      return;
+    }
+    if (!rows.length) {
+      body.innerHTML = '<div class="notif-empty"><div class="notif-empty-ico">📡</div><h4>No active open signals</h4><p>New validated entries will appear here as soon as a position opens.</p></div>';
+      if (foot) foot.innerHTML = '';
+      return;
+    }
+    body.innerHTML = rows.map(function (r) {
+      var sym = r.symbol || '—';
+      var side = r.side || r.direction || r.gate || r.method || 'Open';
+      var pnl = r.unrealized_pnl_pct != null ? r.unrealized_pnl_pct : r.profit_pct;
+      var pnlHtml;
+      if (pnl != null && pnl !== '' && isFinite(Number(pnl))) {
+        var n = Number(pnl);
+        pnlHtml = '<span class="notif-pnl ' + (n >= 0 ? 'text-positive' : 'text-negative') + '">' + fmtSigned(n, 2) + '%</span>';
+      } else {
+        pnlHtml = '<span class="notif-status">Open</span>';
+      }
+      return '' +
+        '<a class="notif-item" href="./open-trades.html">' +
+          symIcon(sym) +
+          '<span class="notif-main">' +
+            '<span class="notif-sym">' + esc(sym) + '</span>' +
+            '<span class="notif-sub">' + esc(side) + ' · Entry ' + esc(fmtPrice(r.entry_price)) + '</span>' +
+          '</span>' +
+          '<span class="notif-right">' + pnlHtml + '<span class="notif-time">' + esc(relTime(r.date || r.opened_at)) + '</span></span>' +
+        '</a>';
+    }).join('');
+    if (foot) foot.innerHTML = '<a class="notif-view-all" href="./open-trades.html">View all open positions →</a>';
+  }
+  function refreshOpenSignals(manual) {
+    if (!isPro()) { renderNotifications(); return Promise.resolve(); }
+    if (notifState.loading && !manual) return Promise.resolve();
+    notifState.loading = true;
+    if (!notifState.loaded) renderNotifications();
+    return fetchLive('signals/live', { timeout: 8000 }).then(function (d) {
+      handleOpenSignals((d && d.open) || []);
+      notifState.loading = false;
+      renderNotifications();
+    }).catch(function () {
+      notifState.loading = false;
+      if (!isPro()) {
+        notifState.open = [];
+        notifState.prevKeys = null;
+        renderNotifications();
+        return;
+      }
+      notifState.error = 'The live signals endpoint is unavailable right now.';
+      renderNotifications();
+    });
   }
 
   /* --------------------------------------------------------------- table */
@@ -781,16 +955,25 @@
   function navMeta(key) { for (var i = 0; i < NAV.length; i++) if (NAV[i].key === key) return NAV[i]; return NAV[0]; }
 
   /* --------------------------------------------------------------- shell */
-  function initials(u) { var s = (u && (u.display_name || u.email)) || 'U'; return s.replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase(); }
+  function displayName(u) {
+    if (u && (u.display_name || u.email)) return u.display_name || u.email;
+    return state.tgId ? 'Telegram VIP' : 'User';
+  }
+  function initials(u) {
+    var s = (u && (u.display_name || u.email)) || (state.tgId ? 'Telegram' : 'U');
+    return s.replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase();
+  }
   function uid(u) {
-    if (!u) return '————';
-    return String(u.uid || u.id || '').slice(0, 8).toUpperCase() || '————';
+    if (u && (u.uid || u.id)) return String(u.uid || u.id).slice(0, 8).toUpperCase();
+    if (state.tgId) return String(state.tgId);
+    return '————';
   }
 
   function renderShell(activeKey) {
     var u = state.user || {};
     var effRole = state.role || u.role || 'free';
     var wsName = effRole === 'admin' ? 'Admin Interface' : (effRole === 'pro' ? 'Pro Workspace' : '');
+    var sectionTitle = activeKey === 'settings' ? 'Settings' : navMeta(activeKey).label;
     var nav = NAV.map(function (n, idx) {
       var active = n.key === activeKey ? 'active' : '';
       var locked = !isPro() && (n.key === 'open' || n.key === 'ml');
@@ -813,7 +996,7 @@
         '</nav>' +
         '<div class="sidebar-foot">' +
           '<div class="sidebar-foot-links">' +
-            '<button class="sidebar-foot-link" id="nav-settings"><span>' + ICO.settings + '</span><span class="sidebar-foot-text">Settings</span></button>' +
+            '<a class="sidebar-foot-link" id="nav-settings" href="./settings.html"><span>' + ICO.settings + '</span><span class="sidebar-foot-text">Settings</span></a>' +
             '<a class="sidebar-foot-link" href="/terms" target="_blank" rel="noopener noreferrer"><span>' + ICO.terms + '</span><span class="sidebar-foot-text">Terms &amp; Risk</span></a>' +
             '<button class="sidebar-foot-link" id="nav-logout"><span>' + ICO.logout + '</span><span class="sidebar-foot-text">Log out</span></button>' +
           '</div>' +
@@ -830,22 +1013,30 @@
       '<div class="main-col">' +
         '<header class="app-header">' +
           '<div class="header-title">' +
-            '<span class="h-title" id="section-title">' + esc(navMeta(activeKey).label) + '</span>' +
+            '<span class="h-title" id="section-title">' + esc(sectionTitle) + '</span>' +
             '<span class="h-badge badge badge-accent"><span class="dot"></span>Trading Engine 1.0™</span>' +
           '</div>' +
           '<div class="header-tickers" id="header-tickers"></div>' +
           '<div class="header-right">' +
             '<span class="live-badge connecting" id="live-indicator"><span class="dot"></span>CONNECTING</span>' +
-            '<button class="icon-btn" id="bell-btn" title="Alerts">' + ICO.bell + '<span class="notif-dot"></span></button>' +
+            '<button class="icon-btn" id="bell-btn" title="Open signal alerts" aria-haspopup="true" aria-expanded="false">' + ICO.bell + '<span class="notif-badge" id="bell-badge" hidden></span></button>' +
             '<button class="avatar-btn" id="avatar-btn" aria-haspopup="true" aria-expanded="false">' +
               '<span class="avatar">' + esc(initials(u)) + '</span>' +
-              '<span class="avatar-meta"><span class="avatar-name">' + esc((u.display_name || u.email || 'User').split('@')[0]) + '</span><span class="avatar-role">' + esc(effRole) + '</span></span>' +
+              '<span class="avatar-meta"><span class="avatar-name">' + esc(displayName(u).split('@')[0]) + '</span></span>' +
             '</button>' +
+          '</div>' +
+          '<div class="popover notif-popover" id="bell-popover" role="dialog" aria-label="Open signal alerts">' +
+            '<div class="notif-head">' +
+              '<div><div class="notif-title">Open Signals</div><div class="notif-sub" id="bell-sub">Live open positions</div></div>' +
+              '<button class="notif-refresh" id="bell-refresh" type="button" title="Refresh open signals" aria-label="Refresh open signals">↻</button>' +
+            '</div>' +
+            '<div class="notif-body" id="bell-body"></div>' +
+            '<div class="notif-foot" id="bell-foot"></div>' +
           '</div>' +
           '<div class="popover" id="profile-popover">' +
             '<div class="popover-head">' +
               '<span class="avatar">' + esc(initials(u)) + '</span>' +
-              '<div><div class="po-name">' + esc(u.display_name || 'User') + '</div><div class="po-mail">' + esc(u.email || '') + '</div></div>' +
+              '<div><div class="po-name">' + esc(displayName(u)) + '</div><div class="po-mail">' + esc(u.email || (state.tgId ? 'Telegram ID ' + state.tgId : '')) + '</div></div>' +
             '</div>' +
             '<div class="popover-meta">' +
               '<div class="meta-chip"><div class="mc-label">UID</div><div class="mc-val">' + esc(uid(u)) + '</div></div>' +
@@ -897,8 +1088,19 @@
         e.stopPropagation();
         var open = pop.classList.toggle('open');
         avatarBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          var bp = document.getElementById('bell-popover');
+          if (bp) bp.classList.remove('open');
+          var bb = document.getElementById('bell-btn');
+          if (bb) bb.setAttribute('aria-expanded', 'false');
+        }
       });
-      document.addEventListener('click', function (e) { if (pop.classList.contains('open') && !pop.contains(e.target) && e.target !== avatarBtn) pop.classList.remove('open'); });
+      document.addEventListener('click', function (e) {
+        if (pop.classList.contains('open') && !pop.contains(e.target) && !avatarBtn.contains(e.target)) {
+          pop.classList.remove('open');
+          avatarBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
     }
     // Theme switch
     var sw = document.getElementById('theme-switch');
@@ -917,10 +1119,35 @@
     });
     ['nav-settings', 'pop-settings'].forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) el.addEventListener('click', function () { toast('Settings coming soon.', 'ok'); });
+      if (el) el.addEventListener('click', function () { location.href = './settings.html'; });
     });
     var bell = document.getElementById('bell-btn');
-    if (bell) bell.addEventListener('click', function () { toast('No new alerts.', 'ok'); });
+    var bellPop = document.getElementById('bell-popover');
+    if (bell && bellPop) {
+      bell.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var open = bellPop.classList.toggle('open');
+        bell.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          if (pop) { pop.classList.remove('open'); if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'false'); }
+          renderNotifications();
+          if (isPro()) refreshOpenSignals(true);
+        }
+      });
+      bellPop.addEventListener('click', function (e) { e.stopPropagation(); });
+      var bellRefresh = document.getElementById('bell-refresh');
+      if (bellRefresh) bellRefresh.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (isPro()) refreshOpenSignals(true); else renderNotifications();
+      });
+      document.addEventListener('click', function (e) {
+        if (bellPop.classList.contains('open') && !bellPop.contains(e.target) && e.target !== bell && !bell.contains(e.target)) {
+          bellPop.classList.remove('open');
+          bell.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+    renderNotifications();
 
     initTickers();
   }
@@ -943,13 +1170,21 @@
   }
   function initTickers() {
     renderTickers({});
-    if (state.tickerTimer) clearInterval(state.tickerTimer);
+    if (state.tickerTimer) { clearInterval(state.tickerTimer); state.tickerTimer = null; }
+    if (state.notifTimer) { clearInterval(state.notifTimer); state.notifTimer = null; }
     refreshLiveStatus();
-    state.tickerTimer = setInterval(refreshLiveStatus, 30000);
+    if (isPro()) refreshOpenSignals(); else renderNotifications();
+    if (getPrefs().autoRefresh) {
+      state.tickerTimer = setInterval(refreshLiveStatus, 30000);
+      if (isPro()) state.notifTimer = setInterval(function () { refreshOpenSignals(); }, 30000);
+    }
     if (!state.visibilityBound) {
       state.visibilityBound = true;
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') refreshLiveStatus();
+        if (document.visibilityState === 'visible' && getPrefs().autoRefresh) {
+          refreshLiveStatus();
+          if (isPro()) refreshOpenSignals();
+        }
       });
     }
   }
@@ -1027,6 +1262,9 @@
     // ui
     buildTable: buildTable, emptyState: emptyState, skeletonTable: skeletonTable, toast: toast,
     theme: { get: getTheme, set: setTheme, toggle: toggleTheme },
+    prefs: { get: getPrefs, set: setPref },
+    refreshOpenSignals: refreshOpenSignals,
+    renderNotifications: renderNotifications,
     icons: ICO, nav: NAV,
     // boot
     boot: boot,

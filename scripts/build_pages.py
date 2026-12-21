@@ -21,6 +21,7 @@ HTML_PAGES = (
     "ml-analysis.html",
     "symbols.html",
     "terms.html",
+    "settings.html",
 )
 
 ROOT_ASSETS = (

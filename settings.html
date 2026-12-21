@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>try{var t=localStorage.getItem('msv_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+  <title>Settings — Crypto Signals Channel Workspace</title>
+  <meta name="description" content="Manage your Crypto Signals Channel workspace account, session status, theme, auto-refresh and notification preferences, and Telegram VIP access.">
+  <link rel="canonical" href="https://msv-signal-validator.pages.dev/settings">
+  <meta name="robots" content="noindex, nofollow">
+  <meta property="og:site_name" content="Crypto Signals Channel">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Settings — Crypto Signals Channel Workspace">
+  <meta property="og:description" content="Manage your workspace account, session status, theme, notification preferences, and Telegram VIP access.">
+  <meta property="og:url" content="https://msv-signal-validator.pages.dev/settings">
+  <meta property="og:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Settings — Crypto Signals Channel Workspace">
+  <meta name="twitter:description" content="Manage your workspace account, session status, theme, notification preferences, and Telegram VIP access.">
+  <meta name="twitter:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
+  <link rel="apple-touch-icon" href="/images/logo.jpg">
+  <link rel="stylesheet" href="./static/css/style.css?v=11">
+  <link rel="preload" href="./static/js/app.js?v=17" as="script">
+</head>
+<body>
+<div id="app-root"></div>
+<script src="./static/js/app.js?v=17"></script>
+<script>
+(function () {
+  'use strict';
+
+  App.boot('settings', async function (content) {
+    var role = App.state.role || (App.state.user && App.state.user.role) || 'free';
+    var roleLabel = role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Free';
+    var u = App.state.user || {};
+    var uid = u.uid || (u.id ? String(u.id).slice(0, 8).toUpperCase() : '') || (App.state.tgId ? String(App.state.tgId) : '—');
+    var sessionLabel = App.state.token ? 'Telegram VIP code' : 'Email / Google session';
+
+    content.innerHTML = '' +
+      '<div class="content-head"><div><h1>Settings</h1>' +
+      '<div class="ch-sub">Manage your account, appearance, notification preferences, and VIP access.</div></div></div>' +
+      '<div class="settings-grid">' +
+
+        '<section class="settings-card">' +
+          '<h3>Account &amp; Session</h3>' +
+          '<p class="settings-sub">Current workspace identity and access level for this session.</p>' +
+          '<div class="settings-meta-grid">' +
+            '<div class="settings-meta"><div class="sm-label">Role</div><div class="sm-val" id="set-role">' + App.esc(roleLabel) + '</div></div>' +
+            '<div class="settings-meta"><div class="sm-label">UID</div><div class="sm-val" id="set-uid">' + App.esc(uid) + '</div></div>' +
+            '<div class="settings-meta"><div class="sm-label">Session</div><div class="sm-val" id="set-session">' + App.esc(sessionLabel) + '</div></div>' +
+            '<div class="settings-meta"><div class="sm-label">Subscription</div><div class="sm-val" id="set-sub"><span class="settings-state-pill">Checking…</span></div></div>' +
+          '</div>' +
+          '<p class="settings-sub" id="set-sub-detail" style="margin:12px 0 0;">Loading subscription status…</p>' +
+        '</section>' +
+
+        '<section class="settings-card">' +
+          '<h3>Appearance</h3>' +
+          '<p class="settings-sub">Choose how the workspace looks on this device. Your preference is saved in this browser.</p>' +
+          '<div class="settings-row">' +
+            '<div><div class="sr-title">Theme</div><div class="sr-desc">Dark mode applies before the first paint and persists across pages.</div></div>' +
+            '<div class="settings-seg" role="group" aria-label="Theme preference">' +
+              '<button type="button" data-theme-choice="light">☀ Light</button>' +
+              '<button type="button" data-theme-choice="dark">☾ Dark</button>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="settings-card">' +
+          '<h3>Preferences</h3>' +
+          '<p class="settings-sub">Control workspace refresh and open-signal alert behavior.</p>' +
+          '<div class="settings-row">' +
+            '<div><div class="sr-title">Auto-refresh</div><div class="sr-desc">Periodically refresh market tickers and open-signal alerts every 30 seconds.</div></div>' +
+            '<label class="switch"><input type="checkbox" id="set-auto-refresh"><span class="track"></span></label>' +
+          '</div>' +
+          '<div class="settings-row">' +
+            '<div><div class="sr-title">Sound notifications</div><div class="sr-desc">Play a short chime when a new open signal appears (Pro / Admin).</div></div>' +
+            '<label class="switch"><input type="checkbox" id="set-sound"><span class="track"></span></label>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="settings-card" id="set-vip-card">' +
+          '<h3>Telegram VIP Access</h3>' +
+          '<p class="settings-sub" id="set-vip-sub">Link your Telegram VIP subscription to unlock live signals, open positions, and ML analysis.</p>' +
+          '<div class="settings-actions" id="set-vip-actions"></div>' +
+        '</section>' +
+
+      '</div>';
+
+    /* Theme controls */
+    function renderThemeButtons() {
+      var current = App.theme.get() === 'dark' ? 'dark' : 'light';
+      content.querySelectorAll('[data-theme-choice]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-theme-choice') === current);
+      });
+    }
+    content.querySelectorAll('[data-theme-choice]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var choice = b.getAttribute('data-theme-choice') === 'dark' ? 'dark' : 'light';
+        App.theme.set(choice);
+        renderThemeButtons();
+        App.toast(choice === 'dark' ? 'Dark mode enabled.' : 'Light mode enabled.', 'ok');
+      });
+    });
+    renderThemeButtons();
+
+    /* Preference toggles */
+    function renderPrefs() {
+      var p = App.prefs.get();
+      var ar = document.getElementById('set-auto-refresh');
+      var snd = document.getElementById('set-sound');
+      if (ar) ar.checked = !!p.autoRefresh;
+      if (snd) snd.checked = !!p.soundNotifications;
+    }
+    var arEl = document.getElementById('set-auto-refresh');
+    var sndEl = document.getElementById('set-sound');
+    if (arEl) arEl.addEventListener('change', function () {
+      App.prefs.set('autoRefresh', arEl.checked);
+      App.toast(arEl.checked ? 'Auto-refresh enabled.' : 'Auto-refresh disabled.', 'ok');
+    });
+    if (sndEl) sndEl.addEventListener('change', function () {
+      App.prefs.set('soundNotifications', sndEl.checked);
+      App.toast(sndEl.checked ? 'Sound notifications enabled.' : 'Sound notifications disabled.', 'ok');
+    });
+    renderPrefs();
+
+    /* Telegram VIP quick actions */
+    function renderVipCard(sub) {
+      var subEl = document.getElementById('set-vip-sub');
+      var actions = document.getElementById('set-vip-actions');
+      if (!subEl || !actions) return;
+      if (App.isPro()) {
+        subEl.textContent = sub && sub.is_admin
+          ? 'Your account has permanent Admin access with full workspace capabilities.'
+          : 'Your account has an active Pro subscription with full workspace capabilities.';
+        actions.innerHTML = '<a class="btn btn-soft" href="./open-trades.html">View Open Positions</a>';
+      } else {
+        subEl.textContent = 'Link your Telegram VIP subscription to unlock live signals, open positions, and ML analysis.';
+        actions.innerHTML = '' +
+          '<a class="btn" href="./code.html?next=settings.html">Enter Telegram VIP Code</a>' +
+          '<a class="btn btn-soft" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/mo)</a>';
+      }
+    }
+    renderVipCard(null);
+
+    function renderSubscription(sub) {
+      var mount = document.getElementById('set-sub');
+      var detail = document.getElementById('set-sub-detail');
+      if (!mount || !detail) return;
+      if (!sub) {
+        mount.innerHTML = '<span class="settings-state-pill warn">Unavailable</span>';
+        detail.textContent = 'Subscription status could not be loaded right now.';
+        return;
+      }
+      var status = String(sub.status || 'free');
+      var label, cls;
+      if (sub.is_admin) { label = 'Active · Admin'; cls = 'active'; }
+      else if (status === 'active') { label = 'Active'; cls = 'active'; }
+      else if (status === 'inactive') { label = 'Inactive'; cls = 'warn'; }
+      else { label = 'Free plan'; cls = ''; }
+      mount.innerHTML = '<span class="settings-state-pill ' + cls + '">' + App.esc(label) + '</span>';
+      var bits = [];
+      if (sub.role) bits.push('Role: ' + String(sub.role).charAt(0).toUpperCase() + String(sub.role).slice(1));
+      if (sub.is_admin || sub.permanent) bits.push('Permanent access');
+      if (sub.expires_at) bits.push('Expires: ' + App.fmtDate(sub.expires_at));
+      if (sub.telegram_user_id) bits.push('Telegram ID: ' + sub.telegram_user_id);
+      if (!bits.length) bits.push('Closed trades and summary remain available on the Free plan.');
+      detail.textContent = bits.join(' · ');
+      renderVipCard(sub);
+    }
+
+    try {
+      var sub = await App.fetchLive('auth/subscription', { timeout: 8000 });
+      renderSubscription(sub);
+    } catch (e) {
+      renderSubscription(null);
+    }
+  });
+})();
+</script>
+</body>
+</html>
