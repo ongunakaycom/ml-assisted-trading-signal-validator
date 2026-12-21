@@ -35,6 +35,57 @@ function getBearerToken(request) {
   return null;
 }
 
+// Open-signal alert feeds and subscription/alert preference endpoints are
+// Pro/Admin-only. Enforce this at the edge too (defense-in-depth alongside the
+// upstream backend guard) so DevTools/API calls cannot bypass the UI lock.
+const ALERT_PREF_SEGMENTS = new Set([
+  "alerts",
+  "notifications",
+  "preferences",
+  "prefs",
+  "open-signals",
+  "live-signals",
+]);
+function isAlertOrPrefPath(rawPath) {
+  let raw = String(rawPath || "");
+  // Decode repeatedly (bounded) so double-encoded separators cannot hide a
+  // protected segment from the gate.
+  for (let i = 0; i < 3; i++) {
+    try {
+      const decoded = decodeURIComponent(raw);
+      if (decoded === raw) break;
+      raw = decoded;
+    } catch (e) {
+      break; // Keep the last decodable form and check it as-is.
+    }
+  }
+  const p = raw
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\\/g, "/")
+    .replace(/\/{2,}/g, "/")
+    .toLowerCase();
+  if (!p) return false;
+  if (p === "signals/live" || p.startsWith("signals/live/")) return true;
+  if (p === "signals/open" || p.startsWith("signals/open/")) return true;
+  if (p === "signals/alerts" || p.startsWith("signals/alerts/")) return true;
+  // Preferences/alerts/notifications endpoints (e.g. /api/preferences,
+  // /api/alerts) are Pro/Admin-only even if not yet implemented upstream.
+  if (p === "preferences" || p.startsWith("preferences/")) return true;
+  if (p === "alerts" || p.startsWith("alerts/")) return true;
+  return p.split("/").some((seg) => ALERT_PREF_SEGMENTS.has(seg));
+}
+function isPrivilegedRole(role) {
+  const r = String(role || "").trim().toLowerCase();
+  return r === "admin" || r === "pro";
+}
+// Unsigned payload claim used only to fast-reject clearly Free/Viewer tokens;
+// positive authorization is always re-verified by the upstream backend.
+function tokenClaimedRole(token) {
+  const parts = String(token || "").split("|");
+  if (parts.length !== 4) return "";
+  return String(parts[2] || "").trim().toLowerCase();
+}
+
 // Validate session cookie against D1. Returns {email, role} or null.
 async function validateSession(env, sessionId) {
   if (!sessionId) return null;
@@ -83,6 +134,27 @@ export async function onRequest(context) {
   const sessionId = getSessionId(request);
   const clientToken = getBearerToken(request);
   const session = await validateSession(env, sessionId);
+
+  // Pro/Admin gate for alert feeds and preference endpoints.
+  if (isAlertOrPrefPath(path)) {
+    if (session) {
+      if (!isPrivilegedRole(session.role)) {
+        return json(
+          { error: "forbidden", detail: "Pro or Admin subscription required." },
+          403
+        );
+      }
+    } else if (clientToken) {
+      const claimed = tokenClaimedRole(clientToken);
+      if (claimed && !isPrivilegedRole(claimed)) {
+        return json(
+          { error: "forbidden", detail: "Pro or Admin subscription required." },
+          403
+        );
+      }
+      // Unknown/malformed tokens are still verified by the upstream backend.
+    }
+  }
 
   const upstreamBase = String(env.TELEMETRY_UPSTREAM_URL || DEFAULT_UPSTREAM).replace(/\/+$/, "");
   const upstreamUrl = `${upstreamBase}/api/${path}${url.search}`;

@@ -48,13 +48,18 @@ export async function onRequestGet(context) {
   }
 
   const { user } = authenticated;
+  const role = String(user.role || "viewer").toLowerCase();
+  const privileged = role === "admin" || role === "pro";
   return json({
     authenticated: true,
     user: {
       id: user.id,
       email: user.email,
       uid: user.id.slice(0, 8).toUpperCase(),
-      role: user.role,
+      role,
+      subscription: privileged ? "pro" : "free",
+      hasVipAccess: privileged,
+      is_admin: role === "admin",
       email_verified: user.email_verified,
       display_name: user.display_name || user.email,
       avatar_url: user.avatar_url,
