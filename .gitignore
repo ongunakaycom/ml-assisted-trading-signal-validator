@@ -16,6 +16,10 @@ venv/
 
 # Data / runtime artefacts
 data/
+# The Pages Function guarding static/data JSON snapshots lives under a
+# directory named "data"; keep it tracked while ignoring local data corpora.
+!functions/static/data/
+!functions/static/data/**
 # Raw Telegram export corpus (contains full channel history; keep local only)
 telegram/
 logs/
