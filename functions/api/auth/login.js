@@ -90,6 +90,8 @@ export async function onRequestPost(context) {
     const maxAge = rememberMe ? Math.floor(REMEMBER_TTL_MS / 1000) : Math.floor(SESSION_TTL_MS / 1000);
     const cookie = `msv_session=${cookieValue}; Max-Age=${maxAge}; ${COOKIE_OPTS}`;
 
+    const role = String(user.role || "viewer").toLowerCase();
+    const privileged = role === "admin" || role === "pro";
     return json(
       {
         ok: true,
@@ -97,7 +99,10 @@ export async function onRequestPost(context) {
           id: user.id,
           email: user.email,
           uid: user.id.slice(0, 8).toUpperCase(),
-          role: user.role,
+          role,
+          subscription: privileged ? "pro" : "free",
+          hasVipAccess: privileged,
+          is_admin: role === "admin",
           email_verified: user.email_verified,
           display_name: user.display_name || user.email,
           avatar_url: user.avatar_url,

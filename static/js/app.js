@@ -19,6 +19,8 @@
     user: null,
     token: null,
     role: null,
+    subscription: null,
+    hasVipAccess: false,
     tgId: null,
     authRequired: false,
     tickerTimer: null,
@@ -197,8 +199,14 @@
   applyTheme(getTheme()); // apply ASAP to avoid flash
 
   /* --------------------------------------------------------------- prefs */
+  // Live-alert preferences (auto-refresh timers + chime) are Pro/Admin only.
+  // For Free/Viewer sessions we ignore localStorage AND any URL/query state,
+  // and always return/force both flags to false.
   var PREFS_KEY = 'msv_prefs';
+  function lockedPrefs() { return { autoRefresh: false, soundNotifications: false }; }
   function getPrefs() {
+    // Entitlement is defined below (function declarations are hoisted).
+    if (!canUseLiveAlerts()) return lockedPrefs();
     var d = { autoRefresh: true, soundNotifications: false };
     try {
       var raw = localStorage.getItem(PREFS_KEY);
@@ -209,9 +217,18 @@
         if (p.soundNotifications === true) d.soundNotifications = true;
       }
     } catch (e) { /* ignore */ }
+    // Never let a tampered/stale storage entry enable alerts for a locked role.
+    if (!canUseLiveAlerts()) return lockedPrefs();
     return d;
   }
   function setPref(key, value) {
+    if (!canUseLiveAlerts()) {
+      var locked = lockedPrefs();
+      // Scrub any previously-persisted truthy flags so a reload cannot revive them.
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(locked)); } catch (e) { /* ignore */ }
+      applyPrefs();
+      return locked;
+    }
     var p = getPrefs();
     if (key === 'autoRefresh' || key === 'soundNotifications') p[key] = !!value;
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
@@ -250,23 +267,47 @@
   async function loadIdentity() {
     // 1) Signed session token (Pro flow) takes precedence.
     var token = loadStoredToken();
-    if (token) return { role: state.role, tgId: state.tgId, source: 'token' };
+    if (token) {
+      // A token payload is only a claim until the backend verifies its
+      // signature and active subscription. Fail closed for Free/expired tokens.
+      try {
+        var sub = await fetchLive('auth/subscription', { timeout: 8000 });
+        applyEntitlement(sub);
+        return { role: state.role, tgId: state.tgId, source: 'token' };
+      } catch (e) {
+        if (!state.token) {
+          state.user = null;
+          state.role = null;
+          state.subscription = null;
+          state.hasVipAccess = false;
+          return { role: null, source: 'none' };
+        }
+        // Verification unavailable: keep the session but lock all Pro features.
+        state.role = 'free';
+        state.subscription = 'free';
+        state.hasVipAccess = false;
+        if (state.user) state.user.role = 'free';
+        return { role: 'free', tgId: state.tgId, source: 'token' };
+      }
+    }
     // 2) Fall back to existing Cloudflare BFF admin session (msv_session cookie).
     try {
       var r = await authReq('/me');
       if (r.ok && r.data && r.data.authenticated !== false) {
         state.user = r.data.user || r.data;
-        state.role = state.user.role;
+        applyEntitlement(state.user);
         return { role: state.role, source: 'cookie' };
       }
     } catch (e) { /* ignore */ }
     state.user = null;
-    state.role = null;
+    clearToken();
+    state.subscription = null;
+    state.hasVipAccess = false;
     return { role: null, source: 'none' };
   }
   async function login(email, password, remember) {
     var r = await authReq('/login', { method: 'POST', body: { email: email, password: password, remember_me: !!remember } });
-    if (r.ok && r.data && r.data.user) state.user = r.data.user;
+    if (r.ok && r.data && r.data.user) { state.user = r.data.user; applyEntitlement(state.user); }
     return r;
   }
   async function register(email, password) {
@@ -279,7 +320,8 @@
     clearToken();
     try { await authReq('/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
     state.user = null;
-    state.role = null;
+    state.subscription = null;
+    state.hasVipAccess = false;
     stopLive();
   }
   function user() { return state.user; }
@@ -295,6 +337,53 @@
     if (Date.now() > exp * 1000) return null; // expired client-side
     return { userId: userId, exp: exp, role: role };
   }
+  function normalizeRole(v) { return String(v == null ? '' : v).trim().toLowerCase(); }
+  // Verified entitlement: role comes from the D1 session (/api/auth/me) or the
+  // server-signed token payload; subscription/hasVipAccess come from verified
+  // auth/subscription + /me responses. Never from localStorage prefs or URL.
+  function canUseLiveAlerts() {
+    var role = normalizeRole(state.role || (state.user && state.user.role));
+    var subscription = normalizeRole(state.subscription || (state.user && state.user.subscription));
+    var hasVipAccess = state.hasVipAccess === true || !!(state.user && state.user.hasVipAccess === true);
+    return role === 'admin' || role === 'pro' || subscription === 'pro' || hasVipAccess;
+  }
+  function isProOrAdmin() { return canUseLiveAlerts(); }
+  function applyEntitlement(data) {
+    if (!data || typeof data !== 'object') return;
+    var role = data.role != null ? normalizeRole(data.role) : normalizeRole(state.role);
+    var status = normalizeRole(data.status);
+    var hasStatus = !!status;
+    var active = status === 'active';
+    var revoked = hasStatus && !active;
+    var sub = data.subscription != null ? normalizeRole(data.subscription) : '';
+    var vipFlag = data.hasVipAccess === true || data.has_vip_access === true || data.hasVipAccess === 'true';
+    var isAdmin = role === 'admin' || data.is_admin === true;
+    // /api/auth/subscription returns the token's role alongside an explicit
+    // status; status "free"/"inactive" must revoke Pro even if role says pro.
+    var privilegedRole = isAdmin || (role === 'pro' && !revoked);
+    var activeSub = active || sub === 'pro';
+    var hasVip = isAdmin || privilegedRole || activeSub || (vipFlag && !revoked);
+    if (!hasVip && role === 'pro') role = 'free';
+    if (!hasVip) {
+      // Drop any persisted enabled flags so a reload cannot revive them.
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(lockedPrefs())); } catch (e) { /* ignore */ }
+    }
+    if (role) state.role = role;
+    state.hasVipAccess = !!hasVip;
+    state.subscription = hasVip ? 'pro' : 'free';
+    if (state.user && typeof state.user === 'object') {
+      if (role) state.user.role = role;
+      state.user.subscription = state.subscription;
+      state.user.hasVipAccess = state.hasVipAccess;
+    }
+  }
+  function setRoleEntitlement(role) {
+    role = role ? normalizeRole(role) : null;
+    state.role = role;
+    var privileged = role === 'pro' || role === 'admin';
+    state.subscription = privileged ? 'pro' : (role ? 'free' : null);
+    state.hasVipAccess = privileged;
+  }
   function loadStoredToken() {
     var token = null;
     try { token = localStorage.getItem(TOKEN_KEY()); } catch (e) { return null; }
@@ -302,7 +391,7 @@
     var d = decodeToken(token);
     if (!d) { clearToken(); return null; }
     state.token = token;
-    state.role = d.role;
+    setRoleEntitlement(d.role);
     state.tgId = d.userId;
     return token;
   }
@@ -310,16 +399,17 @@
     try { localStorage.setItem(TOKEN_KEY(), token); } catch (e) {}
     var d = decodeToken(token);
     state.token = token;
-    state.role = d ? d.role : null;
+    setRoleEntitlement(d ? d.role : null);
     state.tgId = d ? d.userId : null;
   }
   function clearToken() {
     try { localStorage.removeItem(TOKEN_KEY()); } catch (e) {}
     state.token = null;
-    state.role = null;
+    setRoleEntitlement(null);
     state.tgId = null;
   }
-  function isPro() { var r = state.role; return r === 'pro' || r === 'admin'; }
+  // Backward-compatible alias: Pro/Admin/VIP entitlement gates live alerts.
+  function isPro() { return canUseLiveAlerts(); }
   function authHeaders() {
     var h = {};
     if (state.token) h['Authorization'] = 'Bearer ' + state.token;
@@ -597,6 +687,10 @@
     return [r.symbol || '', r.entry_price != null ? r.entry_price : '', r.date || r.added_at || r.opened_at || ''].join('|');
   }
   function playAlertSound() {
+    // Hard gate: the chime must never fire for Free/Viewer sessions or when
+    // the (Pro/Admin-only) sound preference is off.
+    if (!isProOrAdmin() || !canUseLiveAlerts()) return;
+    if (!getPrefs().soundNotifications) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -615,7 +709,21 @@
       osc.start(); osc.stop(ctx.currentTime + 0.3);
     } catch (e) { /* ignore */ }
   }
+  function clearNotifState() {
+    notifState.open = [];
+    notifState.prevKeys = null;
+    notifState.loaded = false;
+    notifState.loading = false;
+    notifState.error = null;
+  }
   function handleOpenSignals(rows) {
+    // Free/Viewer sessions must never receive open-signal alert state, badge
+    // counts, or chime triggers — even if called directly from DevTools.
+    if (!isProOrAdmin() || !canUseLiveAlerts()) {
+      clearNotifState();
+      renderNotifications();
+      return;
+    }
     rows = Array.isArray(rows) ? rows : [];
     var keys = rows.map(openSignalKey);
     var prev = notifState.prevKeys;
@@ -623,7 +731,8 @@
       var known = {};
       prev.forEach(function (k) { known[k] = 1; });
       var fresh = keys.filter(function (k) { return !known[k]; });
-      if (fresh.length && getPrefs().soundNotifications) playAlertSound();
+      var prefs = getPrefs();
+      if (fresh.length && isProOrAdmin() && prefs.soundNotifications) playAlertSound();
     }
     notifState.prevKeys = keys;
     notifState.open = rows;
@@ -636,8 +745,14 @@
     var badge = document.getElementById('bell-badge');
     var foot = document.getElementById('bell-foot');
     if (!body) return;
-    if (!isPro()) {
-      if (badge) badge.hidden = true;
+    if (!isProOrAdmin() || !canUseLiveAlerts()) {
+      // Locked session: never retain alert rows or expose a badge count.
+      notifState.open = [];
+      notifState.prevKeys = null;
+      notifState.loaded = false;
+      notifState.loading = false;
+      notifState.error = null;
+      if (badge) { badge.hidden = true; badge.textContent = ''; }
       if (sub) sub.textContent = 'Pro subscription required';
       body.innerHTML = '' +
         '<div class="notif-locked">' +
@@ -699,19 +814,27 @@
     if (foot) foot.innerHTML = '<a class="notif-view-all" href="./open-trades.html">View all open positions →</a>';
   }
   function refreshOpenSignals(manual) {
-    if (!isPro()) { renderNotifications(); return Promise.resolve(); }
+    if (!isProOrAdmin() || !canUseLiveAlerts()) {
+      clearNotifState();
+      renderNotifications();
+      return Promise.resolve();
+    }
     if (notifState.loading && !manual) return Promise.resolve();
     notifState.loading = true;
     if (!notifState.loaded) renderNotifications();
     return fetchLive('signals/live', { timeout: 8000 }).then(function (d) {
+      if (!isProOrAdmin() || !canUseLiveAlerts()) {
+        clearNotifState();
+        renderNotifications();
+        return;
+      }
       handleOpenSignals((d && d.open) || []);
       notifState.loading = false;
       renderNotifications();
     }).catch(function () {
       notifState.loading = false;
-      if (!isPro()) {
-        notifState.open = [];
-        notifState.prevKeys = null;
+      if (!isProOrAdmin() || !canUseLiveAlerts()) {
+        clearNotifState();
         renderNotifications();
         return;
       }
@@ -1131,14 +1254,14 @@
         if (open) {
           if (pop) { pop.classList.remove('open'); if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'false'); }
           renderNotifications();
-          if (isPro()) refreshOpenSignals(true);
+          if (canUseLiveAlerts()) refreshOpenSignals(true);
         }
       });
       bellPop.addEventListener('click', function (e) { e.stopPropagation(); });
       var bellRefresh = document.getElementById('bell-refresh');
       if (bellRefresh) bellRefresh.addEventListener('click', function (e) {
         e.stopPropagation();
-        if (isPro()) refreshOpenSignals(true); else renderNotifications();
+        if (canUseLiveAlerts()) refreshOpenSignals(true); else renderNotifications();
       });
       document.addEventListener('click', function (e) {
         if (bellPop.classList.contains('open') && !bellPop.contains(e.target) && e.target !== bell && !bell.contains(e.target)) {
@@ -1172,18 +1295,32 @@
     renderTickers({});
     if (state.tickerTimer) { clearInterval(state.tickerTimer); state.tickerTimer = null; }
     if (state.notifTimer) { clearInterval(state.notifTimer); state.notifTimer = null; }
+    var liveAlerts = canUseLiveAlerts();
     refreshLiveStatus();
-    if (isPro()) refreshOpenSignals(); else renderNotifications();
-    if (getPrefs().autoRefresh) {
-      state.tickerTimer = setInterval(refreshLiveStatus, 30000);
-      if (isPro()) state.notifTimer = setInterval(function () { refreshOpenSignals(); }, 30000);
+    if (liveAlerts) {
+      refreshOpenSignals();
+    } else {
+      clearNotifState();
+      renderNotifications();
+    }
+    // 30-second auto-refresh / open-signal polling is strictly Pro/Admin.
+    // Free/Viewer sessions never start either timer (getPrefs() is forced off).
+    if (liveAlerts && getPrefs().autoRefresh) {
+      state.tickerTimer = setInterval(function () {
+        if (!canUseLiveAlerts() || !getPrefs().autoRefresh) { stopLive(); return; }
+        refreshLiveStatus();
+      }, 30000);
+      state.notifTimer = setInterval(function () {
+        if (!canUseLiveAlerts() || !getPrefs().autoRefresh) { stopLive(); return; }
+        refreshOpenSignals();
+      }, 30000);
     }
     if (!state.visibilityBound) {
       state.visibilityBound = true;
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible' && getPrefs().autoRefresh) {
+        if (document.visibilityState === 'visible' && canUseLiveAlerts() && getPrefs().autoRefresh) {
           refreshLiveStatus();
-          if (isPro()) refreshOpenSignals();
+          refreshOpenSignals();
         }
       });
     }
@@ -1243,7 +1380,9 @@
     // auth
     checkSession: loadIdentity, loadIdentity: loadIdentity, login: login, register: register, resendVerification: resendVerification,
     logout: logout, user: user, doLogout: doLogout,
-    setToken: setToken, clearToken: clearToken, loadStoredToken: loadStoredToken, isPro: isPro,
+    setToken: setToken, clearToken: clearToken, loadStoredToken: loadStoredToken,
+    isPro: isPro, isProOrAdmin: isProOrAdmin, canUseLiveAlerts: canUseLiveAlerts,
+    applyEntitlement: applyEntitlement,
     proLock: proLock, showProLock: showProLock,
     // data
     fetchLive: fetchLive, fetchMapped: fetchMapped, fetchSnapshot: fetchSnapshot,
@@ -1262,8 +1401,9 @@
     // ui
     buildTable: buildTable, emptyState: emptyState, skeletonTable: skeletonTable, toast: toast,
     theme: { get: getTheme, set: setTheme, toggle: toggleTheme },
-    prefs: { get: getPrefs, set: setPref },
+    prefs: { get: getPrefs, set: setPref, locked: function () { return !canUseLiveAlerts(); } },
     refreshOpenSignals: refreshOpenSignals,
+    handleOpenSignals: handleOpenSignals,
     renderNotifications: renderNotifications,
     icons: ICO, nav: NAV,
     // boot

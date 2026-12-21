@@ -21,19 +21,23 @@
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
   <link rel="apple-touch-icon" href="/images/logo.jpg">
-  <link rel="stylesheet" href="./static/css/style.css?v=11">
-  <link rel="preload" href="./static/js/app.js?v=17" as="script">
+  <link rel="stylesheet" href="./static/css/style.css?v=12">
+  <link rel="preload" href="./static/js/app.js?v=18" as="script">
 </head>
 <body>
 <div id="app-root"></div>
-<script src="./static/js/app.js?v=17"></script>
+<script src="./static/js/app.js?v=18"></script>
 <script>
 (function () {
   'use strict';
 
   App.boot('settings', async function (content) {
     var role = App.state.role || (App.state.user && App.state.user.role) || 'free';
-    var roleLabel = role ? role.charAt(0).toUpperCase() + role.slice(1) : 'Free';
+    function roleLabel(v) {
+      var r = String(v || '').toLowerCase();
+      if (!r || r === 'viewer' || r === 'free') return 'Free';
+      return r.charAt(0).toUpperCase() + r.slice(1);
+    }
     var u = App.state.user || {};
     var uid = u.uid || (u.id ? String(u.id).slice(0, 8).toUpperCase() : '') || (App.state.tgId ? String(App.state.tgId) : '—');
     var sessionLabel = App.state.token ? 'Telegram VIP code' : 'Email / Google session';
@@ -47,7 +51,7 @@
           '<h3>Account &amp; Session</h3>' +
           '<p class="settings-sub">Current workspace identity and access level for this session.</p>' +
           '<div class="settings-meta-grid">' +
-            '<div class="settings-meta"><div class="sm-label">Role</div><div class="sm-val" id="set-role">' + App.esc(roleLabel) + '</div></div>' +
+            '<div class="settings-meta"><div class="sm-label">Role</div><div class="sm-val" id="set-role">' + App.esc(roleLabel(role)) + '</div></div>' +
             '<div class="settings-meta"><div class="sm-label">UID</div><div class="sm-val" id="set-uid">' + App.esc(uid) + '</div></div>' +
             '<div class="settings-meta"><div class="sm-label">Session</div><div class="sm-val" id="set-session">' + App.esc(sessionLabel) + '</div></div>' +
             '<div class="settings-meta"><div class="sm-label">Subscription</div><div class="sm-val" id="set-sub"><span class="settings-state-pill">Checking…</span></div></div>' +
@@ -67,16 +71,20 @@
           '</div>' +
         '</section>' +
 
-        '<section class="settings-card">' +
+        '<section class="settings-card" id="set-prefs-card">' +
           '<h3>Preferences</h3>' +
-          '<p class="settings-sub">Control workspace refresh and open-signal alert behavior.</p>' +
-          '<div class="settings-row">' +
-            '<div><div class="sr-title">Auto-refresh</div><div class="sr-desc">Periodically refresh market tickers and open-signal alerts every 30 seconds.</div></div>' +
-            '<label class="switch"><input type="checkbox" id="set-auto-refresh"><span class="track"></span></label>' +
+          '<p class="settings-sub">Control workspace refresh and open-signal alert behavior. Auto-refresh and sound notifications require an active Pro / VIP subscription.</p>' +
+          '<div class="prefs-lock-note" id="set-prefs-lock" hidden>' +
+            '<div class="prefs-lock-copy"><span class="pref-lock-badge">🔒 Pro / VIP only</span><span>Upgrade to unlock 30s auto-refresh and open-signal sound alerts.</span></div>' +
+            '<a class="btn btn-sm" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/mo)</a>' +
           '</div>' +
-          '<div class="settings-row">' +
-            '<div><div class="sr-title">Sound notifications</div><div class="sr-desc">Play a short chime when a new open signal appears (Pro / Admin).</div></div>' +
-            '<label class="switch"><input type="checkbox" id="set-sound"><span class="track"></span></label>' +
+          '<div class="settings-row" id="set-auto-refresh-row">' +
+            '<div><div class="sr-title">Auto-refresh <span class="pref-lock-badge" id="set-auto-lock" hidden>🔒 Pro / VIP</span></div><div class="sr-desc">Periodically refresh market tickers and open-signal alerts every 30 seconds.</div></div>' +
+            '<label class="switch" id="set-auto-switch"><input type="checkbox" id="set-auto-refresh" disabled aria-label="Auto-refresh"><span class="track"></span></label>' +
+          '</div>' +
+          '<div class="settings-row" id="set-sound-row">' +
+            '<div><div class="sr-title">Sound notifications <span class="pref-lock-badge" id="set-sound-lock" hidden>🔒 Pro / VIP</span></div><div class="sr-desc">Play a short chime when a new open signal appears (Pro / Admin).</div></div>' +
+            '<label class="switch" id="set-sound-switch"><input type="checkbox" id="set-sound" disabled aria-label="Sound notifications"><span class="track"></span></label>' +
           '</div>' +
         '</section>' +
 
@@ -105,23 +113,73 @@
     });
     renderThemeButtons();
 
-    /* Preference toggles */
+    /* Preference toggles — strictly Pro/Admin gated */
+    function prefEntitled() { return !!(App.isProOrAdmin && App.isProOrAdmin()); }
     function renderPrefs() {
-      var p = App.prefs.get();
+      var allowed = prefEntitled();
+      var p = allowed ? App.prefs.get() : { autoRefresh: false, soundNotifications: false };
       var ar = document.getElementById('set-auto-refresh');
       var snd = document.getElementById('set-sound');
-      if (ar) ar.checked = !!p.autoRefresh;
-      if (snd) snd.checked = !!p.soundNotifications;
+      if (ar) {
+        ar.disabled = !allowed;
+        ar.setAttribute('aria-disabled', allowed ? 'false' : 'true');
+        ar.checked = allowed && !!p.autoRefresh;
+      }
+      if (snd) {
+        snd.disabled = !allowed;
+        snd.setAttribute('aria-disabled', allowed ? 'false' : 'true');
+        snd.checked = allowed && !!p.soundNotifications;
+      }
+      var lockNote = document.getElementById('set-prefs-lock');
+      if (lockNote) lockNote.hidden = allowed;
+      ['set-auto-lock', 'set-sound-lock'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = allowed;
+      });
+      [['set-auto-refresh-row', 'set-auto-switch'], ['set-sound-row', 'set-sound-switch']].forEach(function (pair) {
+        var row = document.getElementById(pair[0]);
+        var sw = document.getElementById(pair[1]);
+        if (row) row.classList.toggle('pref-locked', !allowed);
+        if (sw) sw.classList.toggle('is-locked', !allowed);
+      });
     }
     var arEl = document.getElementById('set-auto-refresh');
     var sndEl = document.getElementById('set-sound');
     if (arEl) arEl.addEventListener('change', function () {
+      if (!prefEntitled()) {
+        arEl.checked = false;
+        renderPrefs();
+        App.toast('Auto-refresh requires an active Pro / VIP subscription.', 'warn');
+        return;
+      }
       App.prefs.set('autoRefresh', arEl.checked);
+      renderPrefs();
       App.toast(arEl.checked ? 'Auto-refresh enabled.' : 'Auto-refresh disabled.', 'ok');
     });
     if (sndEl) sndEl.addEventListener('change', function () {
+      if (!prefEntitled()) {
+        sndEl.checked = false;
+        renderPrefs();
+        App.toast('Sound notifications require an active Pro / VIP subscription.', 'warn');
+        return;
+      }
       App.prefs.set('soundNotifications', sndEl.checked);
+      renderPrefs();
       App.toast(sndEl.checked ? 'Sound notifications enabled.' : 'Sound notifications disabled.', 'ok');
+    });
+    [['set-auto-switch', 'set-auto-refresh', 'Auto-refresh'], ['set-sound-switch', 'set-sound', 'Sound notifications']].forEach(function (cfg) {
+      var sw = document.getElementById(cfg[0]);
+      if (!sw) return;
+      sw.addEventListener('click', function (e) {
+        if (prefEntitled()) return;
+        // Locked: block label/switch clicks from toggling or looking enabled.
+        e.preventDefault();
+        e.stopPropagation();
+        var input = document.getElementById(cfg[1]);
+        if (input) input.checked = false;
+        renderPrefs();
+        App.toast(cfg[2] + ' requires an active Pro / VIP subscription.', 'warn');
+      }, true);
     });
     renderPrefs();
 
@@ -130,7 +188,7 @@
       var subEl = document.getElementById('set-vip-sub');
       var actions = document.getElementById('set-vip-actions');
       if (!subEl || !actions) return;
-      if (App.isPro()) {
+      if (prefEntitled()) {
         subEl.textContent = sub && sub.is_admin
           ? 'Your account has permanent Admin access with full workspace capabilities.'
           : 'Your account has an active Pro subscription with full workspace capabilities.';
@@ -161,7 +219,7 @@
       else { label = 'Free plan'; cls = ''; }
       mount.innerHTML = '<span class="settings-state-pill ' + cls + '">' + App.esc(label) + '</span>';
       var bits = [];
-      if (sub.role) bits.push('Role: ' + String(sub.role).charAt(0).toUpperCase() + String(sub.role).slice(1));
+      if (sub.role) bits.push('Role: ' + roleLabel(sub.role));
       if (sub.is_admin || sub.permanent) bits.push('Permanent access');
       if (sub.expires_at) bits.push('Expires: ' + App.fmtDate(sub.expires_at));
       if (sub.telegram_user_id) bits.push('Telegram ID: ' + sub.telegram_user_id);
@@ -172,8 +230,20 @@
 
     try {
       var sub = await App.fetchLive('auth/subscription', { timeout: 8000 });
+      // Subscription is the authoritative entitlement source; apply it before
+      // painting the Pro-gated preference toggles and VIP card.
+      if (App.applyEntitlement) App.applyEntitlement(sub);
+      var roleEl = document.getElementById('set-role');
+      if (roleEl) roleEl.textContent = roleLabel(App.state.role || (App.state.user && App.state.user.role) || 'free');
+      renderPrefs();
       renderSubscription(sub);
     } catch (e) {
+      // Subscription fetch can revoke a token on 401/403 (fetchLive clears it).
+      // Re-render the lock state so toggles never stay visibly enabled.
+      var roleFailEl = document.getElementById('set-role');
+      if (roleFailEl) roleFailEl.textContent = roleLabel(App.state.role || (App.state.user && App.state.user.role) || 'free');
+      renderPrefs();
+      renderVipCard(null);
       renderSubscription(null);
     }
   });
