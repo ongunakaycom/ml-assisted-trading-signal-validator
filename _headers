@@ -3,11 +3,12 @@
 # so public pages stay indexable while the workspace/API stay out of indexes.
 
 /*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=()
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://coinbase-bot.fly.dev; form-action 'self' https://accounts.google.com; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://coinbase-bot.fly.dev; form-action 'self' https://accounts.google.com; frame-ancestors 'none'
 
 /
   X-Robots-Tag: index, follow, max-image-preview:large, max-snippet:-1
@@ -43,4 +44,9 @@
   X-Robots-Tag: noindex, nofollow
 
 /api*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: private, no-store
+  Pragma: no-cache
+
+/static/data/*
   X-Robots-Tag: noindex, nofollow

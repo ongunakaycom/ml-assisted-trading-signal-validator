@@ -6,7 +6,13 @@ const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -25,8 +31,6 @@ export async function onRequestGet(context) {
   if (missing.length) {
     return json({ error: "oauth_not_configured", message: `Google OAuth secrets not configured: ${missing.join(", ")}` }, 503);
   }
-
-  const adminEmails = (env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 
   // CSRF state token + PKCE verifier, stored in short-lived HttpOnly cookies.
   const state = randomHex(16);
@@ -52,11 +56,20 @@ export async function onRequestGet(context) {
     `oauth_state=${state}; Max-Age=600; ${COOKIE_OPTS}`,
     `oauth_code_verifier=${codeVerifier}; Max-Age=600; ${COOKIE_OPTS}`,
     `oauth_nonce=${nonce}; Max-Age=600; ${COOKIE_OPTS}`,
-    `oauth_admin_emails=${encodeURIComponent(JSON.stringify(adminEmails))}; Max-Age=600; ${COOKIE_OPTS}`,
+    // Expire legacy cookie; admin role is resolved server-side from env.
+    `oauth_admin_emails=; Max-Age=0; ${COOKIE_OPTS}`,
   ];
 
   // Build a mutable 302 so we can attach the Set-Cookie headers.
-  const res = new Response(null, { status: 302, headers: { Location: googleUrl } });
+  const res = new Response(null, {
+    status: 302,
+    headers: {
+      Location: googleUrl,
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
   for (const c of cookies) res.headers.append("Set-Cookie", c);
   return res;
 }
