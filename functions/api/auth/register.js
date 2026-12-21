@@ -4,11 +4,16 @@ import { sendGmailMessage, verificationEmailBody, getGmailAccessToken } from "..
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
+const API_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Pragma": "no-cache",
+  "X-Content-Type-Options": "nosniff",
+};
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...API_HEADERS, ...extraHeaders },
   });
 }
 
@@ -33,7 +38,7 @@ export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    const body = await parseBody(request);
+    const body = (await parseBody(request)) || {};
     const email = (body.email || "").trim().toLowerCase();
     const password = body.password || "";
 

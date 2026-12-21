@@ -19,7 +19,8 @@ function json(data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json",
-      "Cache-Control": "no-store",
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
       "X-Content-Type-Options": "nosniff",
     },
   });

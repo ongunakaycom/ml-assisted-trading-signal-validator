@@ -2,11 +2,16 @@ import { sha256Hex, nowIso } from "../../_lib/crypto.js";
 import { dbFirst, dbRun } from "../../_lib/db.js";
 
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
+const API_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Pragma": "no-cache",
+  "X-Content-Type-Options": "nosniff",
+};
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...API_HEADERS, ...extraHeaders },
   });
 }
 
@@ -75,6 +80,7 @@ export async function onRequestPost(context) {
   return new Response(null, {
     status: 204,
     headers: {
+      ...API_HEADERS,
       "Set-Cookie": `msv_session=; Max-Age=0; ${COOKIE_OPTS}`,
     },
   });

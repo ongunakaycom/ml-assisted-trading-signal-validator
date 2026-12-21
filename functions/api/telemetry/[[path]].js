@@ -13,7 +13,13 @@ const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -132,11 +138,14 @@ export async function onRequest(context) {
     return json({ error: "upstream_unreachable", message: err.message }, 502);
   }
 
-  // Pass the REST response through unchanged (status/body/headers).
+  // Pass the REST response through unchanged (status/body) with hardening
+  // headers. Same-origin Pages requests never need a wildcard CORS header.
   const responseHeaders = new Headers(upstreamRes.headers);
-  responseHeaders.set("Access-Control-Allow-Origin", "*"); // same-origin Pages; harmless
+  responseHeaders.delete("Access-Control-Allow-Origin");
   responseHeaders.set("X-Content-Type-Options", "nosniff");
-  responseHeaders.set("Cache-Control", "no-store");
+  responseHeaders.set("Cache-Control", "private, no-store");
+  responseHeaders.set("Pragma", "no-cache");
+  responseHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
 
   return new Response(upstreamRes.body, {
     status: upstreamRes.status,

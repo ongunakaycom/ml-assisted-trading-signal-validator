@@ -1,13 +1,19 @@
-import { sha256Hex, randomHex, nowIso } from "../../../_lib/crypto.js";
+import { sha256Hex, randomHex, nowIso, constantTimeCompare } from "../../../_lib/crypto.js";
 import { dbGet, dbFirst, dbRun } from "../../../_lib/db.js";
 
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // Google sessions last 30 days
+const API_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Pragma": "no-cache",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...API_HEADERS, ...extraHeaders },
   });
 }
 
@@ -31,7 +37,7 @@ export async function onRequestGet(context) {
   const url = new URL(request.url);
 
   if (url.searchParams.get("error")) {
-    return new Response("Google OAuth was cancelled or failed.", { status: 400 });
+    return new Response("Google OAuth was cancelled or failed.", { status: 400, headers: API_HEADERS });
   }
 
   const code = url.searchParams.get("code");
@@ -39,10 +45,9 @@ export async function onRequestGet(context) {
 
   const expectedState = getCookie(request, "oauth_state");
   const codeVerifier = getCookie(request, "oauth_code_verifier");
-  const adminEmailsRaw = getCookie(request, "oauth_admin_emails");
 
-  if (!code || !state || !codeVerifier || state !== expectedState) {
-    return new Response("Invalid OAuth state. Please try signing in with Google again.", { status: 400 });
+  if (!code || !state || !codeVerifier || !(await constantTimeCompare(state, expectedState))) {
+    return new Response("Invalid OAuth state. Please try signing in with Google again.", { status: 400, headers: API_HEADERS });
   }
 
   const missing = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PUBLIC_ORIGIN"].filter((k) => !env[k]);
@@ -67,7 +72,7 @@ export async function onRequestGet(context) {
 
     const accessToken = tokenRes.access_token;
     if (!accessToken) {
-      return new Response("Failed to obtain access token from Google.", { status: 500 });
+      return new Response("Failed to obtain access token from Google.", { status: 500, headers: API_HEADERS });
     }
 
     // 2. Fetch user info.
@@ -82,13 +87,14 @@ export async function onRequestGet(context) {
     const googleEmailVerified = userInfo.verified_email === true;
 
     if (!email) {
-      return new Response("Google account has no email address.", { status: 400 });
+      return new Response("Google account has no email address.", { status: 400, headers: API_HEADERS });
     }
     if (!googleEmailVerified) {
-      return new Response("Google email is not verified. Please verify it with Google first.", { status: 403 });
+      return new Response("Google email is not verified. Please verify it with Google first.", { status: 403, headers: API_HEADERS });
     }
 
-    const adminEmails = adminEmailsRaw ? JSON.parse(adminEmailsRaw) : [];
+    // Resolve admin emails server-side from env only; never trust a browser cookie.
+    const adminEmails = (env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
     const role = adminEmails.includes(email) ? "admin" : "viewer";
     const now = nowIso();
 
@@ -144,7 +150,10 @@ export async function onRequestGet(context) {
     const maxAge = Math.floor(SESSION_TTL_MS / 1000);
     const baseOrigin = String(env.PUBLIC_ORIGIN || "").replace(/\/+$/, "");
 
-    const res = new Response(null, { status: 302, headers: { Location: `${baseOrigin}/dashboard.html` } });
+    const res = new Response(null, {
+      status: 302,
+      headers: { Location: `${baseOrigin}/dashboard.html`, ...API_HEADERS },
+    });
     res.headers.append("Set-Cookie", `msv_session=${sessionId}; Max-Age=${maxAge}; ${COOKIE_OPTS}`);
     // Expire the transient OAuth cookies.
     for (const n of ["oauth_state", "oauth_code_verifier", "oauth_nonce", "oauth_admin_emails"]) {
@@ -152,6 +161,6 @@ export async function onRequestGet(context) {
     }
     return res;
   } catch (err) {
-    return new Response("Google sign-in failed. Please try again.", { status: 500 });
+    return new Response("Google sign-in failed. Please try again.", { status: 500, headers: API_HEADERS });
   }
 }

@@ -4,11 +4,16 @@ import { dbGet, dbFirst, dbRun, dbTransaction } from "../../_lib/db.js";
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const REMEMBER_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
+const API_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Pragma": "no-cache",
+  "X-Content-Type-Options": "nosniff",
+};
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...API_HEADERS, ...extraHeaders },
   });
 }
 

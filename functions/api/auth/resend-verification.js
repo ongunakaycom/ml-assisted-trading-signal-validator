@@ -3,11 +3,16 @@ import { dbFirst, dbRun, dbTransaction } from "../../_lib/db.js";
 import { sendGmailMessage, verificationEmailBody } from "../../_lib/email.js";
 
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const API_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "Pragma": "no-cache",
+  "X-Content-Type-Options": "nosniff",
+};
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", ...extraHeaders },
+    headers: { "Content-Type": "application/json", ...API_HEADERS, ...extraHeaders },
   });
 }
 
