@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Telegram Kodu ile Giriş — Crypto Signals Channel Workspace</title>
-  <meta name="description" content="Giriş yapmak için Telegram\'daki @cryptosignaladminbot\'dan aldığınız 6 hanelik web kodunu girin. Pro aboneliği ile canlı sinyalleri, açık pozisyonları ve ML analizini kilidi açın.">
+  <title>Sign in with Telegram Code — Crypto Signals Channel Workspace</title>
+  <meta name="description" content="Enter the 6-digit web code from @cryptosignaladminbot on Telegram to sign in. An active VIP subscription unlocks live signals, open positions, and ML analysis.">
   <link rel="canonical" href="https://msv-signal-validator.pages.dev/code">
   <meta name="robots" content="noindex, follow">
   <meta property="og:site_name" content="Crypto Signals Channel">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Telegram Kodu ile Giriş — Crypto Signals Channel Workspace">
-  <meta property="og:description" content="6 hanelik Telegram web kodu ile Pro erişim kodunu doğrulayın.">
+  <meta property="og:title" content="Sign in with Telegram Code — Crypto Signals Channel Workspace">
+  <meta property="og:description" content="Verify your 6-digit Telegram web code to unlock Pro access.">
   <meta property="og:url" content="https://msv-signal-validator.pages.dev/code">
   <meta property="og:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Telegram Kodu ile Giriş — Crypto Signals Channel Workspace">
-  <meta name="twitter:description" content="6 hanelik Telegram web kodu ile Pro erişim kodunu doğrulayın.">
+  <meta name="twitter:title" content="Sign in with Telegram Code — Crypto Signals Channel Workspace">
+  <meta name="twitter:description" content="Verify your 6-digit Telegram web code to unlock Pro access.">
   <meta name="twitter:image" content="https://msv-signal-validator.pages.dev/images/logo.jpg">
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" type="image/jpeg" href="/images/logo.jpg">
@@ -34,8 +34,8 @@
     </div>
 
     <div class="auth-hero">
-      <h1>Pro erişimi kilidi aç</h1>
-      <p>Canlı sinyaller, açık pozisyonlar, ML analizi ve funnel raporları aktif VIP aboneliği ile kullanılabilir.</p>
+      <h1>Unlock Pro Access</h1>
+      <p>Live signals, open positions, ML analysis, and funnel reports are available with an active VIP subscription.</p>
 
       <div class="auth-preview">
         <div class="preview-card">
@@ -63,9 +63,9 @@
       </div>
 
       <div class="auth-pills">
-        <span class="strategy-pill">⚡ Canlı Sinyaller</span>
-        <span class="strategy-pill">📈 Açık Pozisyonlar</span>
-        <span class="strategy-pill">🧠 ML Analizi</span>
+        <span class="strategy-pill">⚡ Live Signals</span>
+        <span class="strategy-pill">📈 Open Positions</span>
+        <span class="strategy-pill">🧠 ML Analysis</span>
         <span class="strategy-pill">🔎 Funnel</span>
       </div>
     </div>
@@ -75,28 +75,28 @@
   <section class="auth-form-side">
     <div class="auth-card">
       <div class="auth-head">
-        <h2>Telegram Kodu</h2>
-        <p class="auth-sub">6 hanelik kodu Telegram\'daki bot\'dan alıp buraya girin.</p>
+        <h2>Telegram Code</h2>
+        <p class="auth-sub">Get the 6-digit code from the Telegram bot and enter it here.</p>
       </div>
 
       <div class="alert alert-error" id="code-error" role="alert" style="display:none;"></div>
 
       <form id="code-form" novalidate>
         <div class="field">
-          <label for="code">6 hanelik kod</label>
+          <label for="code">6-digit code</label>
           <input class="input" type="text" id="code" name="code" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
-          <div class="field-hint">Kod 10 dakika geçerlidir ve tek seferlik kullanılır.</div>
+          <div class="field-hint">The code is valid for 10 minutes and can be used once.</div>
         </div>
 
-        <button type="submit" class="btn btn-lg btn-block" id="submit-btn">Giriş Yap</button>
+        <button type="submit" class="btn btn-lg btn-block" id="submit-btn">Sign In</button>
 
-        <div class="auth-divider">Henüz VIP değilseniz</div>
+        <div class="auth-divider">Not VIP yet?</div>
 
         <a class="btn btn-soft btn-lg btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">
-          Abone olmak için bot\'a başlayın →
+          Start the bot to subscribe →
         </a>
 
-        <div class="auth-foot">Daha önce giriş yaptınız mı? <a href="./login.html">E-posta ile giriş</a></div>
+        <div class="auth-foot">Already signed in before? <a href="./login.html">Sign in with email</a></div>
       </form>
     </div>
   </section>
@@ -122,8 +122,8 @@
     e.preventDefault();
     clearErr();
     var code = codeEl.value.trim();
-    if (!code || code.length !== 6 || !/^\d{6}$/.test(code)) { showErr('Lütfen 6 hanelik kodu girin.'); return; }
-    submitBtn.disabled = true; submitBtn.textContent = 'Doğrulanıyor…';
+    if (!code || code.length !== 6 || !/^\d{6}$/.test(code)) { showErr('Please enter the 6-digit code.'); return; }
+    submitBtn.disabled = true; submitBtn.textContent = 'Verifying…';
     try {
       // Direct cross-origin call to the backend (CORS allows the Pages origin).
       var res = await fetch('https://coinbase-bot.fly.dev/api/auth/verify-code', {
@@ -136,20 +136,20 @@
       try { data = await res.json(); } catch (e) { data = null; }
       if (res.ok && data && data.token) {
         App.setToken(data.token);
-        App.toast('Giriş başarılı. Pro erişim aktif.', 'ok');
+        App.toast(data.role === 'admin' ? 'Signed in. Admin access is active.' : 'Signed in. Pro access is active.', 'ok');
         var next = qs.get('next');
         location.replace(next ? ('./' + next.replace(/^\.?\//, '')) : './dashboard.html');
       } else if (res.status === 403) {
-        showErr((data && data.error) === 'invalid_or_expired_code' ? 'Kod geçersiz veya süresi dolmuş. Yeni bir kod için bot\'a /web yazın.'
-          : (data && data.error) === 'subscription_not_active' ? 'Aboneliğiniz aktif değil.'
-          : 'Kod geçersiz.');
+        showErr((data && data.error) === 'invalid_or_expired_code' ? 'Invalid or expired code. Send /web to the bot for a new code.'
+          : (data && data.error) === 'subscription_not_active' ? 'Your subscription is not active.'
+          : 'Invalid code.');
       } else {
-        showErr((data && data.error) || 'Doğrulama başarısız. Lütfen tekrar deneyin.');
+        showErr((data && data.error) || 'Verification failed. Please try again.');
       }
     } catch (err) {
-      showErr('Ağ hatası. Lütfen tekrar deneyin.');
+      showErr('Network error. Please try again.');
     } finally {
-      submitBtn.disabled = false; submitBtn.textContent = 'Giriş Yap';
+      submitBtn.disabled = false; submitBtn.textContent = 'Sign In';
     }
   });
 })();

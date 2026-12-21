@@ -6,10 +6,9 @@ const COOKIE_OPTS = "HttpOnly; Secure; SameSite=Lax; Path=/";
 
 // Upstream paths: role enforcement happens on the backend (signed Bearer token
 // or forwarded verified identity). The BFF only decides *which* credentials to
-// forward: a valid msv_session cookie (admin override) wins, otherwise a
-// client-supplied Bearer token is passed through verbatim, and with neither the
-// BFF's own server-side TELEMETRY_API_TOKEN is forwarded so anonymous visitors
-// get the free (closed-trades + summary) view.
+// forward: a valid msv_session cookie (verified user identity) wins, otherwise
+// a client-supplied Bearer token is passed through verbatim, and with neither
+// the request is rejected with 401 (no server-side token fallback).
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {

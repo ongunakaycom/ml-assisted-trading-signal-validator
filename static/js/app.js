@@ -793,7 +793,8 @@
     var wsName = effRole === 'admin' ? 'Admin Interface' : (effRole === 'pro' ? 'Pro Workspace' : '');
     var nav = NAV.map(function (n, idx) {
       var active = n.key === activeKey ? 'active' : '';
-      return '<button class="nav-item ' + active + '" data-nav-index="' + idx + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + '</span></button>';
+      var locked = !isPro() && (n.key === 'open' || n.key === 'ml');
+      return '<button class="nav-item ' + active + '" data-nav-index="' + idx + '"><span class="nav-ico">' + n.icon + '</span><span class="nav-label">' + esc(n.label) + (locked ? ' 🔒' : '') + '</span></button>';
     }).join('');
 
     return '' +
@@ -958,22 +959,31 @@
     '<div class="pro-lock">' +
       '<div class="pro-lock-card">' +
         '<div class="pro-lock-ico">🔒</div>' +
-        '<h3>Bu bölüm Pro aboneliği gerektirir</h3>' +
-        '<p>Canlı sinyaller, açık pozisyonlar, ML analizi ve funnel raporları aktif VIP aboneliği ile kilidi açılır.</p>' +
+        '<h3>Pro Subscription Required</h3>' +
+        '<p>Live signals, open positions, ML analysis, and funnel reports are unlocked with an active VIP subscription.</p>' +
         '<div class="pro-lock-actions">' +
-          '<a class="btn btn-lg btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/ay)</a>' +
-          '<button class="btn btn-soft btn-lg btn-block" id="pro-code-btn">Zaten VIP\'im — Telegram Kodu ile Giriş Yap</button>' +
+          '<a class="btn btn-lg btn-block" href="https://t.me/cryptosignaladminbot" target="_blank" rel="noopener noreferrer">Upgrade ($50/mo)</a>' +
+          '<button class="btn btn-soft btn-lg btn-block" id="pro-code-btn">Already VIP? Sign in with Telegram Code</button>' +
         '</div>' +
-        '<p class="pro-lock-hint">Kod almak için Telegram\'da <b>@cryptosignaladminbot</b>\'a <code>/web</code> yazın, ardından burada 6 hanelik kodu girin.</p>' +
+        '<p class="pro-lock-hint">To get a code, message <b>@cryptosignaladminbot</b> on Telegram with <code>/web</code>, then enter the 6-digit code here.</p>' +
       '</div>' +
     '</div>';
+  }
+  function showProLock(container) {
+    if (!container) return;
+    container.innerHTML = proLock();
+    var btn = container.querySelector('#pro-code-btn');
+    if (btn) btn.addEventListener('click', function () {
+      var next = location.pathname.split('/').pop() || 'dashboard.html';
+      location.replace('./code.html?next=' + encodeURIComponent(next));
+    });
   }
 
   /* --------------------------------------------------------------- boot */
   async function boot(activeKey, renderContent) {
     var ident = await loadIdentity();
-    // Sıkı auth gate: oturum (Admin cookie veya geçerli Pro Bearer token) yoksa
-    // anonim ziyaretçiyi doğrudan giriş sayfasına yönlendir.
+    // Strict auth gate: without a session (Admin cookie or valid Pro Bearer
+    // token) redirect anonymous visitors straight to the login page.
     if (ident.source === 'none') {
       var next = location.pathname.split('/').pop() || 'dashboard.html';
       location.replace('./login.html?next=' + encodeURIComponent(next));
@@ -983,14 +993,9 @@
     mountShell();
     var content = document.getElementById('app-content');
     try {
-      // Pro-gated sections: lock for Free users (API enforces this too).
+      // Pro-gated sections: lock for Free/viewer users (API enforces this too).
       if ((activeKey === 'open' || activeKey === 'ml') && !isPro()) {
-        content.innerHTML = proLock();
-        var btn = document.getElementById('pro-code-btn');
-        if (btn) btn.addEventListener('click', function () {
-          var next = location.pathname.split('/').pop() || 'dashboard.html';
-          location.replace('./code.html?next=' + encodeURIComponent(next));
-        });
+        showProLock(content);
         return;
       }
       await renderContent(content, ident);
@@ -1004,6 +1009,7 @@
     checkSession: loadIdentity, loadIdentity: loadIdentity, login: login, register: register, resendVerification: resendVerification,
     logout: logout, user: user, doLogout: doLogout,
     setToken: setToken, clearToken: clearToken, loadStoredToken: loadStoredToken, isPro: isPro,
+    proLock: proLock, showProLock: showProLock,
     // data
     fetchLive: fetchLive, fetchMapped: fetchMapped, fetchSnapshot: fetchSnapshot,
     liveTrades: liveTrades, refreshLiveStatus: refreshLiveStatus, stopLive: stopLive,
