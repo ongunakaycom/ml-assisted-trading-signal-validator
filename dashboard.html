@@ -36,9 +36,12 @@
   var view = { tab: 'open', search: '', range: 'all', statuses: {}, exchanges: { binance: true, coinbase: true }, filtersOpen: true };
 
   App.boot('overview', async function render(content) {
+    var isPro = App.isPro();
+    // Free/viewer accounts default to the Closed tab; Open positions are Pro-only.
+    view.tab = isPro ? 'open' : 'closed';
     content.innerHTML = '' +
     '<div class="content-head">' +
-      '<div><h1>Overview</h1><div class="ch-sub">Live signals, open positions, and realized performance.</div></div>' +
+      '<div><h1>Overview</h1><div class="ch-sub">' + (isPro ? 'Live signals, open positions, and realized performance.' : 'Realized performance across closed trades.') + '</div></div>' +
       '<div class="spacer"></div>' +
       '<button class="btn btn-ghost btn-sm" id="refresh-btn">↻ Refresh</button>' +
     '</div>' +
@@ -50,8 +53,8 @@
         '<div class="table-card">' +
           '<div style="padding:0 16px;">' +
             '<div class="tabbar">' +
-              '<button class="tab active" data-tab="open">Open <span class="tab-count" id="cnt-open">0</span></button>' +
-              '<button class="tab" data-tab="closed">Closed <span class="tab-count" id="cnt-closed">0</span></button>' +
+              '<button class="tab' + (isPro ? ' active' : '') + '" data-tab="open">Open' + (isPro ? ' <span class="tab-count" id="cnt-open">0</span>' : ' 🔒') + '</button>' +
+              '<button class="tab' + (isPro ? '' : ' active') + '" data-tab="closed">Closed <span class="tab-count" id="cnt-closed">0</span></button>' +
               '<div class="spacer"></div>' +
               '<button class="btn btn-ghost btn-sm" id="filter-toggle" style="margin:8px 0;">Filter</button>' +
             '</div>' +
@@ -135,13 +138,20 @@
     }
     var tasks = [
       App.fetchMapped('overall.json').then(function (ov) { DATA.overview = ov || {}; }).catch(function () { DATA.overview = DATA.overview || {}; }),
-      App.fetchMapped('open_trades.json').then(function (openRows) { DATA.open = openRows || []; }).catch(function () { DATA.open = DATA.open || []; }),
       App.fetchMapped('trades_realized.json', function (rows) {
         if (rows && rows.length && setClosed(rows) && view.tab === 'closed') renderTable();
       }).then(function (rows) {
         setClosed(rows);
       }).catch(function () { DATA.closed = DATA.closed || []; }),
     ];
+    // Live signals / open positions are Pro-only; never fetch them for Free.
+    if (App.isPro()) {
+      tasks.push(
+        App.fetchMapped('open_trades.json').then(function (openRows) { DATA.open = openRows || []; }).catch(function () { DATA.open = DATA.open || []; })
+      );
+    } else {
+      DATA.open = [];
+    }
     await Promise.all(tasks);
   }
 
@@ -150,6 +160,7 @@
     var total = Number(o.total || 0), wins = Number(o.wins || 0), losses = Number(o.losses || 0);
     var winRate = o.win_rate != null ? Number(o.win_rate) : (total ? (wins / total) * 100 : 0);
     // Use the Open table's own data source so the KPI always matches the table.
+    var isPro = App.isPro();
     var openCount = (DATA.open && typeof DATA.open.length === 'number') ? DATA.open.length : (o.open_positions != null ? o.open_positions : 0);
     var unreal = o.avg_unrealized_pnl != null ? o.avg_unrealized_pnl : o.open_unrealized_pnl;
     var netPnl = o.total_profit != null ? o.total_profit : (Number(o.avg_profit || 0) * total);
@@ -157,7 +168,9 @@
       { label: 'Realized Trades', value: App.fmtNum(total), sub: wins + 'W · ' + losses + 'L' },
       { label: 'Win Rate', value: App.fmtPct(winRate, 1), sub: wins + ' wins', cls: winRate >= 50 ? 'text-positive' : 'text-negative' },
       { label: 'Net P/L', value: App.fmtSigned(netPnl, 2) + '%', sub: 'Avg ' + App.fmtPct(o.avg_profit, 2), cls: Number(netPnl) >= 0 ? 'text-positive' : 'text-negative' },
-      { label: 'Open Positions', value: App.fmtNum(openCount), sub: 'Unrealized ' + (unreal == null ? '—' : App.fmtPct(unreal, 2)), cls: 'text-accent' },
+      isPro
+        ? { label: 'Open Positions', value: App.fmtNum(openCount), sub: 'Unrealized ' + (unreal == null ? '—' : App.fmtPct(unreal, 2)), cls: 'text-accent' }
+        : { label: 'Open Positions', value: '🔒', sub: 'Pro subscription required', cls: 'text-accent' },
     ];
     document.getElementById('kpis').innerHTML = kpis.map(function (k) {
       return '<div class="kpi"><div class="k-label">' + App.esc(k.label) + '</div>' +
@@ -176,6 +189,13 @@
 
   function renderTable() {
     var mount = document.getElementById('positions-table');
+    var isPro = App.isPro();
+
+    // Open tab is Pro-only: render the shared upgrade/lock card instead of live data.
+    if (view.tab === 'open' && !isPro) {
+      App.showProLock(mount);
+      return;
+    }
 
     // Compute BOTH filtered result sets up front so both tab counters stay in
     // sync on every render, regardless of which tab is currently active.
@@ -207,7 +227,7 @@
 
     var cntOpen = document.getElementById('cnt-open');
     var cntClosed = document.getElementById('cnt-closed');
-    if (cntOpen) cntOpen.textContent = openRows.length;
+    if (cntOpen) cntOpen.textContent = isPro ? openRows.length : '';
     if (cntClosed) cntClosed.textContent = closedRows.length;
 
     var rows, columns;
