@@ -1,15 +1,152 @@
 # Crypto Signals Channel — robots.txt
-# Public marketing pages are indexable; the signed-in workspace and BFF API
-# are kept out of search indexes.
-User-agent: *
+# Public marketing pages are indexable; the signed-in workspace, auth views,
+# and BFF API are kept out of search indexes so crawl budget focuses on
+# canonical public pages only.
+
+# Major search & AI answer/citation crawlers — allowed on public routes.
+User-agent: Googlebot
 Allow: /
 Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
 Disallow: /api/
 Disallow: /dashboard
 Disallow: /open-trades
 Disallow: /trades
 Disallow: /performance
+Disallow: /ml-analysis
 Disallow: /symbols
+Disallow: /settings
+Disallow: /code
 Disallow: /login
 Disallow: /register
+
+User-agent: Bingbot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+User-agent: Applebot
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
+# All other crawlers — public routes only.
+User-agent: *
+Allow: /
+Allow: /terms
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /open-trades
+Disallow: /trades
+Disallow: /performance
+Disallow: /ml-analysis
+Disallow: /symbols
+Disallow: /settings
+Disallow: /code
+Disallow: /login
+Disallow: /register
+
 Sitemap: https://msv-signal-validator.pages.dev/sitemap.xml

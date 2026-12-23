@@ -1,0 +1,16 @@
+# Sole Repository Owner & Merge Authority: Ongun Akay (@ongunakaycom)
+# Every path in this repository is owned exclusively by @ongunakaycom.
+# Code owners are required on pull requests; only @ongunakaycom can approve
+# and merge into main. Direct pushes to main are blocked by the repository
+# ruleset ("protect-main-integrity"); bypass_actors is empty.
+
+* @ongunakaycom
+/.github/ @ongunakaycom
+/functions/ @ongunakaycom
+/migrations/ @ongunakaycom
+/scripts/ @ongunakaycom
+/_headers @ongunakaycom
+/_redirects @ongunakaycom
+/wrangler.jsonc @ongunakaycom
+/SECURITY.md @ongunakaycom
+/AGENTS.md @ongunakaycom

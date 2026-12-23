@@ -1,0 +1,132 @@
+# Crypto Signals Channel — Technical Whitepaper (LLM-Full)
+
+Institutional multi-gate crypto signal validator and ML signal-validation workspace.
+Production: `https://msv-signal-validator.pages.dev`
+Live Telemetry Origin: `https://coinbase-bot.fly.dev`
+Repository: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator
+
+---
+
+## 1. Overview
+
+Crypto Signals Channel validates crypto trading signals in near real time for Binance & Coinbase Spot USDC pairs. It combines:
+
+1. A **5-gate microstructure pre-pump filter** — liquidity, volume, order-book imbalance, whale accumulation, and AI verdict must all align before a signal is validated.
+2. A **Daily IAKF (Innovation Adaptive Kalman Filter) regime veto** — gates signals by market regime.
+3. **Leakage-safe ML risk scoring** — Logistic Regression, HistGradientBoosting, Random Forest, and XGBoost trained with symbol-grouped cross-validation and sigmoid calibration.
+4. An **HMAC-verified Cloudflare Edge BFF** proxying live telemetry with `HttpOnly` cookie sessions.
+5. **Live-first + static snapshot fallback** — REST telemetry first, JSON snapshots when the API is offline.
+
+The frontend is static HTML/CSS/JS staged by `scripts/build_pages.py` into `_site/` and deployed to Cloudflare Pages. The BFF and auth live in Cloudflare Pages Functions (`functions/`) backed by a D1 database (`wrangler.jsonc`).
+
+---
+
+## 2. The 5-Gate Funnel
+
+Every candidate signal must pass all five gates:
+
+| Gate | Check |
+|------|-------|
+| 1. Liquidity | Sufficient market depth on the USDC pair |
+| 2. Volume | Volume surge vs. baseline |
+| 3. Order-book imbalance | Bid/ask pressure skew beyond threshold |
+| 4. Whale accumulation | Large-cluster accumulation detected |
+| 5. AI verdict | ML model confidence & regime alignment |
+
+Only when all five gates pass is a signal validated and surfaced in the workspace. The Daily IAKF Kalman regime veto can suppress signals regime-wide regardless of gate results.
+
+---
+
+## 3. ML Risk Scoring Methodology
+
+- **Models:** Logistic Regression, HistGradientBoosting, Random Forest, XGBoost.
+- **Validation:** Symbol-grouped cross-validation (no leakage across symbols); sigmoid calibration for probability reliability.
+- **Output:** Confidence-weighted take-profit and stop-loss targets per candidate.
+- **Artifact:** `static/data/ml_analysis.json` — static snapshot, lazily loaded only by `/ml-analysis`.
+- **Training:** Runs offline via `scripts/ml_analysis.py` against realized trades in the local SQLite DB (`data/trade_history.db`). Cloudflare Workers AI is intentionally not used for tabular training (it is an LLM inference service, not a reproducible training environment).
+- **Refresh:** Re-run `python scripts/ml_analysis.py` then `python scripts/export_data.py` before committing if refreshing the offline fallback.
+
+---
+
+## 4. Architecture
+
+### 4.1 Static frontend (Cloudflare Pages)
+
+- `index.html`, `terms.html`, workspace views (`dashboard`, `trades`, `open-trades`, `performance`, `ml-analysis`, `symbols`, `settings`, `code`), auth views (`login`, `register`).
+- `static/js/app.js` — single IIFE exposing helpers on `window`; live-first fetch with snapshot fallback.
+- `static/css/style.css` — FOUC-free dark mode (theme restored from `localStorage` before paint).
+- `static/data/*.json` — exported snapshots: `overall.json`, `methods.json`, `monthly.json`, `symbols.json`, `counts.json`, `trades.json`, `trades_realized.json`, `open_trades.json`, `active_signals.json`, `whitelist.json`, `funnel.json`, `ml_analysis.json`.
+- Build: `python scripts/build_pages.py` -> `_site/`.
+
+### 4.2 Edge BFF & D1 auth (Cloudflare Pages Functions)
+
+- Cookie-based `HttpOnly` sessions; tokens never exposed to browser storage.
+- HMAC-signed proxy to `https://coinbase-bot.fly.dev` for `/api/telemetry/*`.
+- Pro/Admin feature gating (auto-refresh & sound alerts).
+- All `/api/*` responses: `Cache-Control: no-store`.
+- `/api/stream` permanently retired (`410 Gone`).
+
+### 4.3 Local dev (Flask)
+
+- `app.py` proxies `/api/<path>` to `LIVE_API_BASE_URL` (default `https://coinbase-bot.fly.dev`).
+- Serves pages from local SQLite DB (`data/trade_history.db`) when run locally.
+- `/api/stream` returns `410 Gone`.
+
+---
+
+## 5. Security Boundary
+
+- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, strict CSP, `Permissions-Policy`.
+- `Cache-Control: no-store` on `/api/*`.
+- `HttpOnly` cookie sessions; no tokens in `localStorage`/`sessionStorage`.
+- No secrets in repo: `.env`, `*client_secret*.json`, `data/*.db`, `telegram/`, `logs/`, `_site/`, `.wrangler/` gitignored.
+- D1 binding/database IDs never exposed in public docs.
+- Parameterized D1/SQLite queries only; no SSRF in telemetry proxy (fixed origin allowlist).
+- Generic JSON errors only; no raw exception tracebacks surfaced.
+
+See `SECURITY.md` and `/.well-known/security.txt` (RFC 9116) for the full vulnerability policy and Private Vulnerability Reporting link.
+
+---
+
+## 6. SEO / GEO
+
+- Public routes (`/`, `/terms`, `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/robots.txt`) are `index, follow`.
+- Workspace, auth, API, and static-data routes are `noindex, nofollow, noarchive` and excluded from `sitemap.xml`.
+- JSON-LD `@graph` on `/`: `Organization`, `WebSite`, `SoftwareApplication` (`applicationCategory: FinanceApplication`), `FAQPage`.
+- Open Graph + Twitter Cards on all public pages; canonical URLs align with `sitemap.xml`.
+- `/.well-known/agent.json` — machine capability & discovery descriptor.
+
+---
+
+## 7. FAQ (for GEO citation engines)
+
+**Q: What is Crypto Signals Channel?**
+A: A real-time pre-pump crypto signal validator for Binance & Coinbase Spot USDC pairs, using a 5-gate microstructure filter, Daily IAKF Kalman regime veto, and leakage-safe ML risk scoring.
+
+**Q: Is this financial advice?**
+A: No. The service provides informational signals, analytics, and telemetry only. It is not financial, investment, legal, tax, or accounting advice. Trading digital assets involves substantial risk of loss.
+
+**Q: Where is the code?**
+A: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator
+
+**Q: How do I report a security issue?**
+A: Via GitHub Private Vulnerability Reporting: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/security/advisories/new
+
+**Q: Is telemetry live or snapshot?**
+A: Live-first from `https://coinbase-bot.fly.dev`, with static JSON snapshot fallback when the API is offline.
+
+**Q: How are models validated without leakage?**
+A: Symbol-grouped cross-validation with sigmoid calibration; training is offline and reproducible via `scripts/ml_analysis.py`.
+
+---
+
+## 8. Links
+
+- Summary: `/llms.txt`
+- Terms & risk disclosure: `/terms`
+- Sitemap: `/sitemap.xml`
+- Robots: `/robots.txt`
+- Security (RFC 9116): `/.well-known/security.txt`
+- Agent descriptor: `/.well-known/agent.json`
+- Repository: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator
+- Private Vulnerability Reporting: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/security/advisories/new

@@ -1,0 +1,25 @@
+# Crypto Signals Channel
+
+Institutional multi-gate crypto signal validator and order-flow engine for Binance & Coinbase Spot USDC pairs. Hosted on Cloudflare Pages at `https://msv-signal-validator.pages.dev`.
+
+## What it is
+
+Crypto Signals Channel is a real-time pre-pump scanner and ML signal-validation workspace. It runs a 5-gate microstructure filter (liquidity, volume, order-book imbalance, whale accumulation, AI verdict) plus a Daily IAKF Kalman regime veto, then validates candidates with leakage-safe ML risk scoring (Logistic Regression, HistGradientBoosting, Random Forest, XGBoost with symbol-grouped cross-validation and sigmoid calibration). Live signed telemetry flows through an HMAC-verified Cloudflare Edge BFF with `HttpOnly` cookie sessions; the site falls back to static JSON snapshots when the live API is unreachable.
+
+## Public entrypoints
+
+- `/` — Landing page: 5-gate pre-pump filter, ML risk scoring, live signed telemetry.
+- `/terms` — Terms of Service & risk disclosure (not financial advice).
+- `/llms-full.txt` — Deep technical whitepaper for LLM answer engines and research agents.
+- `/sitemap.xml` — Canonical public sitemap.
+- `/robots.txt` — Crawl policy.
+
+## Machine-readable discovery
+
+- `/.well-known/agent.json` — Agent capability & discovery descriptor (RFC 8615-style).
+- `/.well-known/security.txt` — RFC 9116 security contact.
+- GitHub repository: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator
+
+## Risk disclosure
+
+Trading digital assets involves substantial risk of loss. Signals, scores, and telemetry are informational only and are not financial, investment, legal, or tax advice. Past performance is not indicative of future results. See `/terms` for the full risk disclosure.

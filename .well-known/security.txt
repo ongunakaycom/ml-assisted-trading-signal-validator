@@ -1,0 +1,9 @@
+# RFC 9116 security.txt for Crypto Signals Channel / ML Signal Validator
+# Repository: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator
+# Production: https://msv-signal-validator.pages.dev
+
+Contact: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/security/advisories/new
+Policy: https://github.com/ongunakaycom/ml-assisted-trading-signal-validator/blob/main/SECURITY.md
+Preferred-Languages: en
+Canonical: https://msv-signal-validator.pages.dev/.well-known/security.txt
+Expires: 2027-12-23T00:00:00.000Z

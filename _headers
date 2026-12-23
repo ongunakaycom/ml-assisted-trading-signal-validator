@@ -1,9 +1,17 @@
 # Crypto Signals Channel — HTTP headers (Cloudflare Pages)
-# Security headers apply to every route; robots directives are scoped per-route
-# so public pages stay indexable while the workspace/API stay out of indexes.
+#
+# Global security headers apply to every route; robots directives and
+# referrer policy are scoped per-route so public pages stay indexable
+# while the workspace, auth views, and BFF API stay out of indexes.
+#
+# Indexable public routes: /, /index.html, /terms, /terms.html,
+#   /llms.txt, /llms-full.txt, /sitemap.xml, /robots.txt
+# Noindex workspace/auth/API routes: /dashboard*, /trades*, /open-trades*,
+#   /performance*, /ml-analysis*, /symbols*, /settings*, /code*,
+#   /login*, /register*, /api/*, /static/data/*
 
 /*
-  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -11,42 +19,74 @@
   Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://coinbase-bot.fly.dev; form-action 'self' https://accounts.google.com; frame-ancestors 'none'
 
 /
-  X-Robots-Tag: index, follow, max-image-preview:large, max-snippet:-1
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
+
+/index.html
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
 
 /terms
-  X-Robots-Tag: index, follow
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
 
-/login
-  X-Robots-Tag: noindex, follow
+/terms.html
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
 
-/register
-  X-Robots-Tag: noindex, follow
+/llms.txt
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
+
+/llms-full.txt
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
+
+/sitemap.xml
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
+
+/robots.txt
+  X-Robots-Tag: index, follow, max-snippet:-1, max-image-preview:large
+
+/login*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+
+/register*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
+
+/code*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /dashboard*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /open-trades*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /trades*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /performance*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /ml-analysis*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /symbols*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /settings*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Referrer-Policy: no-referrer
 
 /api*
-  X-Robots-Tag: noindex, nofollow
-  Cache-Control: private, no-store
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store
   Pragma: no-cache
+  Referrer-Policy: no-referrer
 
 /static/data/*
-  X-Robots-Tag: noindex, nofollow
+  X-Robots-Tag: noindex, nofollow, noarchive
