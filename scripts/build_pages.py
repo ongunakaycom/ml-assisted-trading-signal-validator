@@ -29,6 +29,13 @@ ROOT_ASSETS = (
     "_redirects",
     "robots.txt",
     "sitemap.xml",
+    "llms.txt",
+    "llms-full.txt",
+)
+
+WELL_KNOWN_ASSETS = (
+    "security.txt",
+    "agent.json",
 )
 
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
@@ -59,8 +66,13 @@ def _assert_seo() -> None:
         for block in LD_JSON_RE.findall(text):
             json.loads(block)  # raises if malformed — malformed JSON-LD must never ship
 
-    for asset in ("robots.txt", "sitemap.xml"):
+    for asset in ("robots.txt", "sitemap.xml", "llms.txt", "llms-full.txt"):
         asset_out = OUT / asset
+        assert asset_out.exists(), f"Missing published asset: {asset_out}"
+        assert asset_out.read_text(encoding="utf-8").strip(), f"Empty published asset: {asset_out}"
+
+    for asset in WELL_KNOWN_ASSETS:
+        asset_out = OUT / ".well-known" / asset
         assert asset_out.exists(), f"Missing published asset: {asset_out}"
         assert asset_out.read_text(encoding="utf-8").strip(), f"Empty published asset: {asset_out}"
 
@@ -113,6 +125,17 @@ def build() -> None:
     logo_out = OUT / "images" / "logo.jpg"
     if not logo_out.exists():
         raise FileNotFoundError(f"Brand logo missing from build output: {logo_out}")
+
+    # Publish .well-known assets (RFC 9116 security.txt + agent descriptor).
+    well_known_src = ROOT / ".well-known"
+    if not well_known_src.is_dir():
+        raise FileNotFoundError(f"Missing .well-known directory: {well_known_src}")
+    (OUT / ".well-known").mkdir(parents=True, exist_ok=True)
+    for asset in WELL_KNOWN_ASSETS:
+        src = well_known_src / asset
+        if not src.exists():
+            raise FileNotFoundError(f"Missing .well-known asset: {src}")
+        shutil.copy2(src, OUT / ".well-known" / asset)
 
     _assert_seo()
 

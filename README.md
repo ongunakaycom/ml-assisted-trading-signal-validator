@@ -15,6 +15,32 @@ Real-time observability and signal-validation dashboard for the Coinbase pre-pum
 
 ---
 
+## For AI Coding & Research Agents
+
+This repository is governed for agent-ready contributions. Before making any change:
+
+- **`AGENTS.md`** — canonical instructions for AI coding agents (system topology, build/test commands, hard security guardrails, mandatory PR-only workflow).
+- **`CONTRIBUTING.md`** — deterministic contribution rules, branch naming, Conventional Commits, PR-only workflow, pre-PR verification checklist.
+- **`SECURITY.md`** — vulnerability policy, machine-parseable security policy summary, AI agent security rules, GitHub Private Vulnerability Reporting link.
+- **`/llms.txt`** — concise LLM summary of the Crypto Signals Channel / ML Signal Validator.
+- **`/llms-full.txt`** — deep technical whitepaper specification for LLM answer engines and research agents.
+- **`/.well-known/agent.json`** — machine capability & discovery descriptor.
+- **`/.well-known/security.txt`** — RFC 9116 security contact.
+
+**Governance:** Only `@ongunakaycom` (Ongun Akay) can merge into `main`. Never push directly to `main`; always open a Pull Request via `gh pr create --base main`. The `main` ruleset blocks direct pushes, force-pushes, and deletion, and has no `bypass_actors`.
+
+**Exact verification commands:**
+
+```bash
+python -m compileall -q app.py scripts
+pytest -q
+python scripts/build_pages.py
+```
+
+**Route access tiers:** Public (`/`, `/terms`, `/llms.txt`, `/llms-full.txt`, `/.well-known/`), authenticated workspace (`/dashboard`, `/trades`, `/open-trades`, `/performance`, `/ml-analysis`, `/symbols`, `/settings`, `/code`, `/login`, `/register`), and BFF API (`/api/*`, `Cache-Control: no-store`). Auth is `HttpOnly` cookie-based; tokens never leave cookies for `localStorage`/`sessionStorage`.
+
+---
+
 ## Pages
 
 | Page | Description |
@@ -43,8 +69,10 @@ The root `*.html` files are static and served at domain root (`/`) on Cloudflare
 ```powershell
 # Local dev (reads live API by default)
 python app.py
+
 # Override API base
-$env:LIVE_API_BASE_URL="http://localhost:8080"; python app.py
+$env:LIVE_API_BASE_URL="http://localhost:8080"
+python app.py
 ```
 
 Streaming telemetry (`/api/stream`) is retired platform-wide; the proxy returns HTTP `410 Gone`.

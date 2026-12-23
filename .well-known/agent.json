@@ -1,0 +1,41 @@
+{
+  "name": "Crypto Signals Channel — ML Signal Validator",
+  "description": "Real-time pre-pump crypto signal validator and ML signal-validation workspace for Binance & Coinbase Spot USDC pairs. 5-gate microstructure filter, Daily IAKF Kalman regime veto, leakage-safe ML risk scoring, HMAC-verified Edge BFF with HttpOnly cookie sessions.",
+  "version": "1.0.0",
+  "canonical_url": "https://msv-signal-validator.pages.dev",
+  "repository": "https://github.com/ongunakaycom/ml-assisted-trading-signal-validator",
+  "owner": "Ongun Akay (@ongunakaycom)",
+  "documentation": {
+    "llms_summary": "/llms.txt",
+    "llms_full": "/llms-full.txt",
+    "sitemap": "/sitemap.xml",
+    "robots": "/robots.txt",
+    "security": "/.well-known/security.txt",
+    "terms": "/terms",
+    "agents_instructions": "/AGENTS.md",
+    "contributing": "/CONTRIBUTING.md",
+    "security_policy": "/SECURITY.md"
+  },
+  "authentication": {
+    "boundary": "cookie_httponly_session",
+    "note": "Sessions are HttpOnly cookies; tokens are never exposed to localStorage/sessionStorage. /api/* requires authenticated admin sessions and carries Cache-Control: no-store."
+  },
+  "crawl_etiquette": {
+    "indexable_routes": ["/", "/terms", "/llms.txt", "/llms-full.txt", "/sitemap.xml", "/robots.txt"],
+    "noindex_routes": ["/dashboard*", "/trades*", "/open-trades*", "/performance*", "/ml-analysis*", "/symbols*", "/settings*", "/code*", "/login*", "/register*", "/api/*", "/static/data/*"],
+    "sitemap": "https://msv-signal-validator.pages.dev/sitemap.xml",
+    "preferred_robots": ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Applebot"]
+  },
+  "retired_endpoints": {
+    "/api/stream": "410 Gone — permanently retired platform-wide"
+  },
+  "capabilities": [
+    "5-gate pre-pump order-flow filter",
+    "Daily IAKF Kalman regime veto",
+    "Leakage-safe ML risk scoring (Logistic Regression, HistGradientBoosting, Random Forest, XGBoost)",
+    "Live-first telemetry with static JSON snapshot fallback",
+    "HMAC-signed Edge BFF proxy to live telemetry origin",
+    "Pro/Admin feature gating (auto-refresh, sound alerts)"
+  ],
+  "risk_disclosure": "Trading digital assets involves substantial risk of loss. Not financial advice. See /terms."
+}
